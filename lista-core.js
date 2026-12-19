@@ -34,7 +34,7 @@ const LISTA_IDS = [
     'unaHoraList', 'refaccionesList', 'otrosList'
 ];
 
-const OPTION_IDS = ['micaOptions', 'hidrogelOptions', 'fundaColors', 'fundaTypes', 'fundasNuevasOptions', 'unaHoraOptions'];
+const OPTION_IDS = ['micaOptions', 'hidrogelOptions', 'fundaMarcas', 'fundaColors', 'fundaTypes', 'fundasNuevasOptions', 'unaHoraOptions'];
 
 // ========== Datos ==========
 // Sin señal (el tianguis no tiene) Firestore guarda cada cambio en el teléfono
@@ -153,13 +153,45 @@ function clearAllProductLists() {
     });
 }
 
+// Fundas agrupadas por marca, en el orden de MARCAS (modelos.js) y «Sin marca»
+// al final. Los renglones anotados antes de que existiera el campo toman la
+// marca que se deduce de su nombre (marcaEfectiva), sin escribir nada. Dentro
+// de cada marca, por nombre: «a16» antes que «a27», «g24» antes que «g85».
+const SIN_MARCA = 'Sin marca';
+
+function renderFundasPorMarca(fundas) {
+    const lista = document.getElementById('fundasList');
+    if (!lista) return;
+    const grupos = new Map();
+    fundas.forEach(p => {
+        const marca = marcaEfectiva(p) || SIN_MARCA;
+        if (!grupos.has(marca)) grupos.set(marca, []);
+        grupos.get(marca).push(p);
+    });
+    const orden = [...MARCAS, SIN_MARCA, ...[...grupos.keys()].filter(m => !MARCAS.includes(m) && m !== SIN_MARCA)];
+    orden.filter(m => grupos.has(m)).forEach(marca => {
+        const renglones = grupos.get(marca)
+            .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true, sensitivity: 'base' }));
+        // Piezas que faltan por comprar; lo ya palomeado se sigue viendo hasta
+        // «Borrar compradas», pero no cuenta
+        const piezas = renglones.filter(p => !p.comprada).reduce((n, p) => n + (p.quantity ?? 0), 0);
+        const titulo = document.createElement('div');
+        titulo.className = 'grupo-marca';
+        titulo.innerHTML = `<span>${escapeHtml(marca)}</span>
+            <span>${piezas ? `${piezas} ${piezas === 1 ? 'pieza' : 'piezas'}` : 'todo comprado'}</span>`;
+        lista.appendChild(titulo);
+        renglones.forEach(addProductToDOM);
+    });
+}
+
 // La lista se vuelve a dibujar entera con cada cambio (también los que llegan
 // de otro teléfono). La posición se guarda y se devuelve: si no, al borrar o
 // palomear algo abajo, la página brincaba.
 function renderAllProducts(products) {
     const y = window.scrollY;
     clearAllProductLists();
-    products.forEach(addProductToDOM);
+    products.filter(p => p.category !== 'Fundas').forEach(addProductToDOM);
+    renderFundasPorMarca(products.filter(p => p.category === 'Fundas'));
     if (window.scrollY !== y) window.scrollTo(0, y);
 
     // Micas viejas sin tipo: suman al subtotal, así que se muestran para poder borrarlas
@@ -473,6 +505,40 @@ function clearAllSelections() {
         document.querySelectorAll(`input[name="${name}"]`).forEach(r => r.checked = false)
     );
     document.querySelectorAll('#fundaColors input[type="checkbox"]').forEach(cb => cb.checked = false);
+    limpiarMarca();
+}
+
+// ========== Marca de la funda ==========
+// Las pastillas salen de MARCAS (modelos.js). Al escribir el nombre se marca
+// sola la que deduce marcaDe(); si se toca una a mano, ya no se mueve sola
+// hasta que se limpia el formulario.
+let marcaElegidaAMano = false;
+
+function pintarPastillasMarca() {
+    const grupo = document.querySelector('#fundaMarcas .pill-group');
+    if (!grupo) return;
+    grupo.innerHTML = MARCAS.map((m, i) => `
+        <input type="radio" name="fundaMarca" id="marca${i}" value="${escapeHtml(m)}">
+        <label for="marca${i}">${escapeHtml(m)}</label>`).join('');
+    grupo.querySelectorAll('input').forEach(r =>
+        r.addEventListener('change', () => { marcaElegidaAMano = true; }));
+}
+
+function prellenarMarca() {
+    if (marcaElegidaAMano) return;
+    if (document.getElementById('productCategory')?.value !== 'Fundas') return;
+    const marca = marcaDe(document.getElementById('productName').value);
+    document.querySelectorAll('input[name="fundaMarca"]')
+        .forEach(r => r.checked = r.value === marca);
+}
+
+function marcaSeleccionada() {
+    return document.querySelector('input[name="fundaMarca"]:checked')?.value ?? '';
+}
+
+function limpiarMarca() {
+    marcaElegidaAMano = false;
+    document.querySelectorAll('input[name="fundaMarca"]').forEach(r => r.checked = false);
 }
 
 function setPrecio(valor) {
@@ -493,7 +559,7 @@ function initFormulario() {
         const map = {
             'Micas':         'micaOptions',
             'Hidrogel':      'hidrogelOptions',
-            'Fundas':        ['fundaColors', 'fundaTypes'],
+            'Fundas':        ['fundaMarcas', 'fundaColors', 'fundaTypes'],
             'Fundas nuevas': 'fundasNuevasOptions',
             '1hora':         'unaHoraOptions',
         };
@@ -502,7 +568,12 @@ function initFormulario() {
         if (!target) return;
         (Array.isArray(target) ? target : [target])
             .forEach(id => document.getElementById(id).style.display = 'block');
+        // Si el nombre ya estaba escrito antes de elegir «Fundas»
+        prellenarMarca();
     });
+
+    pintarPastillasMarca();
+    document.getElementById('productName').addEventListener('input', prellenarMarca);
 
     // Precios automáticos por tipo de mica
     document.querySelectorAll('input[name="micaType"]').forEach(radio => {
@@ -598,6 +669,9 @@ async function onAgregarProducto() {
     const marcadas = sel => [...document.querySelectorAll(sel)].map(c => c.value);
     const colors     = category === 'Fundas' ? marcadas('#fundaColors input:checked') : [];
     const tiposFunda = category === 'Fundas' ? marcadas('#fundaTypes input:checked')  : [];
+    // La pastilla elegida o, si no se tocó ninguna, la que se deduce del nombre.
+    // Sin marca no se guarda el campo: la lista la vuelve a deducir al pintar.
+    const marca      = category === 'Fundas' ? (marcaSeleccionada() || marcaDe(name) || '') : '';
 
     // En un local la 9D y la 9H se anotan en piezas, pero se compran por caja:
     // `quantity` lleva las cajas (redondeando hacia arriba) para que la lista
@@ -615,6 +689,7 @@ async function onAgregarProducto() {
         type:       tipo,
         colors,
         fundaTypes: tiposFunda,
+        ...(marca ? { marca } : {}),
         ...(piezas ? { piezas } : {}),
     };
 
@@ -635,6 +710,7 @@ async function onAgregarProducto() {
     document.getElementById('productName').value = '';
     document.querySelectorAll('#fundaColors input, #fundaTypes input')
         .forEach(cb => cb.checked = false);
+    limpiarMarca();
     if (category === 'Fundas') document.getElementById('productQuantity').value = 0;
 }
 
@@ -673,7 +749,8 @@ async function guardarNuevo(product) {
 // se compara ya normalizado (modelos.js): «15», «ip 15» e «iPhone 15» son el
 // mismo; «a15» es Samsung y no choca con el iPhone. En micas también cuentan
 // los alias que comparten mica («13» y «14»): es la misma caja. En lo demás
-// no: una funda de A15 no le queda a un A24.
+// no: una funda de A15 no le queda a un A24. En fundas también cuenta la
+// marca: una «a58» Samsung y una OPPO no son el mismo renglón.
 async function buscarRepetido(product) {
     const aliasMap = await cargarAliases(window.RUTA_ALIASES);
     const opciones = { conAlias: product.category === 'Micas' };
@@ -683,6 +760,7 @@ async function buscarRepetido(product) {
         !p.comprada &&
         p.category === product.category &&
         (p.type ?? '') === (product.type ?? '') &&
+        marcaEfectiva(p) === marcaEfectiva(product) &&
         modeloCanonico(p.name, aliasMap, opciones) === modelo) ?? null;
 }
 
@@ -727,6 +805,7 @@ async function reemplazarRenglon(viejo, nuevo) {
         colors:     nuevo.colors ?? [],
         fundaTypes: nuevo.fundaTypes ?? [],
         piezas:     nuevo.piezas ?? borrar,
+        ...(viejo.category === 'Fundas' ? { marca: nuevo.marca ?? borrar } : {}),
     });
     showToast(`"${viejo.name}" quedó en ${detalleRenglon(combinar(viejo, nuevo))}`, 'success', 4000);
 
@@ -739,6 +818,7 @@ async function reemplazarRenglon(viejo, nuevo) {
         cantidad: nuevo.quantity,
         precio:   nuevo.price ?? 0,
         ...(viejo.category === 'Fundas' ? { colores: nuevo.colors ?? [], tipos: nuevo.fundaTypes ?? [] } : {}),
+        ...(viejo.category === 'Fundas' && nuevo.marca ? { marca: nuevo.marca } : {}),
     }).catch(err => console.warn('No se pudo ajustar el registro de Analytics:', err));
 }
 
@@ -899,6 +979,9 @@ async function datosRegistro(product, cantidad, compradas = null) {
     if (product.category === 'Fundas') {
         datos.colores = compradas ? compradas.colores : (product.colors ?? []);
         datos.tipos   = compradas ? compradas.tipos   : (product.fundaTypes ?? []);
+        // Para contar por marca en Analytics; en renglones viejos, la deducida
+        const marca = marcaEfectiva(product);
+        if (marca) datos.marca = marca;
     }
     // En la colección compartida hay que poder distinguir de qué categoría es
     if (spec.col === REGISTRO_COMPARTIDO.col) datos.categoria = product.category;
