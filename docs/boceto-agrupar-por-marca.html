@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto (no final) · Fundas agrupadas por marca</title>
+<!-- BOCETO, NO FINAL. Página estática para ver la idea de docs/propuesta-agrupar-por-marca.md.
+     No usa Firebase ni datos reales; los renglones de abajo son de ejemplo. -->
+<style>
+  :root { --primary: #023265; --border: #d9e1ea; --muted: #5b6b7d; --surface: #fff; --bg: #f4f7fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: #1b2733; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px; }
+  .aviso { background: #fff4d6; border: 1px solid #f0c75e; border-radius: 10px; padding: 10px 12px; font-size: .85em; }
+  h1 { font-size: 1.2em; color: var(--primary); margin: 16px 0 8px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
+  label.campo { display: block; font-size: .8em; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text] { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 10px; font: inherit; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pills input { display: none; }
+  .pills label { padding: 6px 12px; border: 1px solid var(--primary); border-radius: 999px; color: var(--primary); font-size: .85em; cursor: pointer; }
+  .pills input:checked + label { background: var(--primary); color: #fff; }
+  .nota { font-size: .78em; color: var(--muted); margin-top: 6px; }
+  .grupo { margin-top: 14px; }
+  .grupo h2 { display: flex; justify-content: space-between; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); padding-bottom: 4px; margin: 0 0 6px; }
+  .renglon { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px dashed var(--border); font-size: .92em; }
+  .renglon b { text-transform: uppercase; }
+  .renglon span { color: var(--muted); font-size: .85em; text-align: right; }
+</style>
+</head>
+<body>
+<main>
+  <p class="aviso"><strong>Boceto, no final.</strong> Muestra la opción B de la propuesta con datos de ejemplo. No guarda nada.</p>
+
+  <h1>Agregar funda</h1>
+  <div class="card">
+    <label class="campo" for="nombre">Modelo</label>
+    <input type="text" id="nombre" list="sugerencias" placeholder="Ej. 60 fusion, a27, x9d">
+    <datalist id="sugerencias"></datalist>
+    <label class="campo">Marca</label>
+    <div class="pills" id="marcas"></div>
+    <p class="nota" id="nota">Se marca sola al escribir el modelo; se puede cambiar con un toque.</p>
+  </div>
+
+  <h1>Fundas</h1>
+  <div class="card" id="lista"></div>
+</main>
+<script>
+// Orden propuesto (ver la propuesta); confirmar con el ranking de Analytics › Fundas
+const MARCAS = ['Samsung', 'iPhone', 'Xiaomi', 'Motorola', 'OPPO', 'Honor', 'Huawei', 'Otra'];
+
+// Versión simplificada de marcaDe() solo para el boceto
+const REGLAS = [
+  ['Samsung',  /^(samsung|galaxy)\b|^[as] ?\d{1,2}s?( ?(fe|plus|ultra))?\b/],
+  ['iPhone',   /^(iphone|ip)\b|^\d{1,2}( (pro max|pro|plus|mini))?$/],
+  ['Xiaomi',   /^(xiaomi|redmi|poco)\b|^note ?\d|^\d{1,2} ?c$/],
+  ['Motorola', /^(motorola|moto|edge)\b|^[ge] ?\d{1,3}\b|\bfusion\b/],
+  ['OPPO',     /^(oppo|reno)\b/],
+  ['Honor',    /^honor\b|^x ?\d{1,2}[a-z]?$/],
+  ['Huawei',   /^(huawei|nova|mate)\b/],
+];
+const marcaDe = n => {
+  const c = n.toLowerCase().replace(/\s+/g, ' ').trim();
+  return (REGLAS.find(([, re]) => re.test(c)) ?? [null])[0];
+};
+
+// Renglones de ejemplo; «guante» no se reconoce y cae en «Sin marca»
+const ejemplo = [
+  ['a56', 'Azul, Lila'], ['60 fusion', 'Azul, Lila, Transparente, Uso rudo'], ['x9d', 'Negro, Magsafe'],
+  ['a16', 'Rosa'], ['13 c', 'Transparente'], ['17 pro', 'Magsafe'], ['a27', 'Menta, Transparente'],
+  ['g85', 'Rojo'], ['s26 fe', 'Magsafe'], ['reno 13', 'Transparente'], ['guante', 'Negro'],
+];
+
+const cont = document.getElementById('marcas');
+cont.innerHTML = MARCAS.map((m, i) =>
+  `<input type="radio" name="marca" id="m${i}" value="${m}"><label for="m${i}">${m}</label>`).join('');
+
+const nombre = document.getElementById('nombre');
+nombre.addEventListener('input', () => {
+  const m = marcaDe(nombre.value);
+  document.querySelectorAll('input[name=marca]').forEach(r => r.checked = r.value === m);
+  document.getElementById('nota').textContent = m
+    ? `Marca reconocida: ${m}. Toca otra si no es.`
+    : 'No la reconocí: elige la marca o déjala en blanco (queda en «Sin marca»).';
+  const sug = ejemplo.map(([n]) => n).filter(n => !m || marcaDe(n) === m);
+  document.getElementById('sugerencias').innerHTML = sug.map(n => `<option value="${n}">`).join('');
+});
+
+const grupos = new Map();
+for (const [n, v] of ejemplo) {
+  const m = marcaDe(n) ?? 'Sin marca';
+  if (!grupos.has(m)) grupos.set(m, []);
+  grupos.get(m).push([n, v]);
+}
+const orden = [...MARCAS, 'Sin marca'].filter(m => grupos.has(m));
+document.getElementById('lista').innerHTML = orden.map(m => {
+  const filas = grupos.get(m).sort(([a], [b]) => a.localeCompare(b, 'es', { numeric: true }));
+  const piezas = filas.reduce((s, [, v]) => s + v.split(',').length, 0);
+  return `<section class="grupo"><h2><span>${m}</span><span>${piezas} pzs</span></h2>${
+    filas.map(([n, v]) => `<div class="renglon"><b>${n}</b><span>${v}</span></div>`).join('')}</section>`;
+}).join('');
+</script>
+</body>
+</html>
