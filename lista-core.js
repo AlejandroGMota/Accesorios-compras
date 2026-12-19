@@ -80,11 +80,11 @@ function buildProductDetails(product) {
     if (product.category === 'Hidrogel' && product.type)
         html += `<p><span>Tipo:</span> ${escapeHtml(product.type)}</p>`;
     if (product.category === 'Fundas' && product.colors?.length)
-        html += `<p><span>Colores:</span> ${escapeHtml(product.colors.join(', '))}</p>`;
+        html += `<p><span>Colores:</span> ${escapeHtml(textoPiezas(product.colors))}</p>`;
     // El tipo de funda vive en `type` desde que es radio; las fundas anotadas
     // antes lo traen en `fundaTypes[]`, a veces con más de uno
     if (product.category === 'Fundas') {
-        const tipo = product.type || product.fundaTypes?.join(', ');
+        const tipo = product.type || textoPiezas(product.fundaTypes);
         if (tipo) html += `<p><span>Tipo:</span> ${escapeHtml(tipo)}</p>`;
     }
     if (['Fundas nuevas', '1hora'].includes(product.category) && product.type)
@@ -288,13 +288,18 @@ async function toggleComprada(id) {
 // eso está el ✓; y se topan en 12 para no llenar la pantalla en un renglón de 40.
 const MAX_CHIPS_PARCIAL = 12;
 
-// En fundas cada casilla marcada es una funda concreta, así que la pregunta no
+// En fundas cada pieza es de una variante concreta, así que la pregunta no
 // es «cuántas compraste» sino «cuáles». En las demás categorías la cantidad es
 // un número suelto y da igual qué pieza: ahí siguen los chips de números.
+// Un chip por variante con cuántas piezas trae (Negro ×3), no uno por pieza.
 const variantesDe = p => [
-    ...(p.colors ?? []).map(v => ({ v, clase: 'color' })),
-    ...(p.fundaTypes ?? []).map(v => ({ v, clase: 'tipo' })),
+    ...contarPiezas(p.colors).map(([v, n]) => ({ v, n, clase: 'color' })),
+    ...contarPiezas(p.fundaTypes).map(([v, n]) => ({ v, n, clase: 'tipo' })),
 ];
+
+// Lo que dice el chip: «Negro ×3» sin tocar, «Negro 2 de 3» con dos elegidas
+const textoChipParcial = ({ v, n }, elegidas) =>
+    n === 1 || elegidas === 0 ? (n > 1 ? `${v} ×${n}` : v) : `${v} ${elegidas} de ${n}`;
 
 function abrirPanelParcial(card, product) {
     // Segundo toque en la cantidad: se cierra
@@ -302,44 +307,51 @@ function abrirPanelParcial(card, product) {
     if (abierto) { cerrarPanelParcial(card); return; }
 
     const variantes = product.category === 'Fundas' ? variantesDe(product) : [];
+    const totalPiezas = variantes.reduce((suma, x) => suma + x.n, 0);
     const panel = document.createElement('div');
     panel.className = 'parcial-panel';
 
-    if (variantes.length > 1) {
+    // También con una sola variante de varias piezas (Negro ×3): así lo que
+    // queda pendiente sigue diciendo cuáles son
+    if (totalPiezas > 1) {
         panel.innerHTML = `
             <p class="parcial-titulo">¿Cuáles compraste?</p>
             <div class="parcial-chips">
-                ${variantes.map(({ v, clase }) =>
-                    `<button class="parcial-chip variante ${clase}" type="button" data-v="${escapeHtml(v)}" aria-pressed="false">${escapeHtml(v)}</button>`).join('')}
+                ${variantes.map((x, i) =>
+                    `<button class="parcial-chip variante ${x.clase}" type="button" data-i="${i}" aria-pressed="false">${escapeHtml(textoChipParcial(x, 0))}</button>`).join('')}
             </div>
             <div class="parcial-chips">
                 <button class="parcial-chip aceptar" type="button" data-n="aceptar" disabled>Listo</button>
                 <button class="parcial-chip cancelar" type="button" data-n="cancelar">Cancelar</button>
             </div>
-            <p class="parcial-nota">Lo que no marques se queda pendiente en la lista.</p>
+            <p class="parcial-nota">Cada toque suma una pieza de esa variante. Lo que no marques se queda pendiente en la lista.</p>
         `;
 
-        const elegidas = new Set();
+        // Piezas elegidas por variante (mismo índice que `variantes`). Un toque
+        // suma una; pasando de todas vuelve a 0
+        const elegidas = variantes.map(() => 0);
+        const total    = () => elegidas.reduce((a, b) => a + b, 0);
         const aceptar  = panel.querySelector('.aceptar');
         panel.querySelectorAll('.variante').forEach(btn =>
             btn.addEventListener('click', () => {
-                const v = btn.dataset.v;
-                elegidas.has(v) ? elegidas.delete(v) : elegidas.add(v);
-                btn.setAttribute('aria-pressed', String(elegidas.has(v)));
-                aceptar.disabled = elegidas.size === 0;
-                aceptar.textContent = elegidas.size ? `Listo · ${elegidas.size}` : 'Listo';
+                const i = Number(btn.dataset.i);
+                elegidas[i] = (elegidas[i] + 1) % (variantes[i].n + 1);
+                btn.textContent = textoChipParcial(variantes[i], elegidas[i]);
+                btn.setAttribute('aria-pressed', String(elegidas[i] > 0));
+                aceptar.disabled = total() === 0;
+                aceptar.textContent = total() ? `Listo · ${total()}` : 'Listo';
             }));
+
+        const piezasDe = clase => variantes.flatMap((x, i) =>
+            x.clase === clase ? Array(elegidas[i]).fill(x.v) : []);
 
         panel.querySelector('.cancelar').addEventListener('click', () => cerrarPanelParcial(card));
         aceptar.addEventListener('click', async () => {
             cerrarPanelParcial(card);
-            if (!elegidas.size) return;
+            if (!total()) return;
             // Se marcaron todas: es el camino normal del ✓
-            if (elegidas.size >= variantes.length) { await toggleComprada(product.id); return; }
-            await comprarParcial(product, {
-                colores: (product.colors ?? []).filter(c => elegidas.has(c)),
-                tipos:   (product.fundaTypes ?? []).filter(t => elegidas.has(t)),
-            });
+            if (total() >= totalPiezas) { await toggleComprada(product.id); return; }
+            await comprarParcial(product, { colores: piezasDe('color'), tipos: piezasDe('tipo') });
         });
     } else {
         const max   = product.quantity - 1;
@@ -384,7 +396,7 @@ async function comprarParcial(product, elegido) {
     const spec = specRegistro(product.category);
 
     // `elegido` es un número en las categorías normales, o `{colores, tipos}`
-    // en fundas, donde cada variante marcada es una funda concreta.
+    // en fundas, con una entrada por pieza comprada (pueden repetirse).
     const porVariante = typeof elegido === 'object' && elegido !== null;
     const compradas   = porVariante
         ? { colores: elegido.colores ?? [], tipos: elegido.tipos ?? [] }
@@ -394,8 +406,9 @@ async function comprarParcial(product, elegido) {
         : elegido;
 
     const quedan = porVariante ? {
-        colors:     (product.colors ?? []).filter(c => !compradas.colores.includes(c)),
-        fundaTypes: (product.fundaTypes ?? []).filter(t => !compradas.tipos.includes(t)),
+        // Una entrada menos por pieza comprada: de 3 negras, comprar 1 deja 2
+        colors:     quitarPiezas(product.colors, compradas.colores),
+        fundaTypes: quitarPiezas(product.fundaTypes, compradas.tipos),
     } : null;
     const restante = porVariante
         ? quedan.colors.length + quedan.fundaTypes.length
@@ -444,7 +457,7 @@ async function comprarParcial(product, elegido) {
         return;
     }
 
-    const falta = quedan ? [...quedan.colors, ...quedan.fundaTypes].join(', ') : null;
+    const falta = quedan ? textoPiezas([...quedan.colors, ...quedan.fundaTypes]) : null;
     showToast(falta
         ? `Compraste ${cantidad}. Falta: ${falta}.`
         : `Compraste ${cantidad}. Quedan ${restante} pendientes.`,
@@ -504,8 +517,81 @@ function clearAllSelections() {
     ['micaType', 'hidrogelType', 'fundaType', 'fundasNuevasType', 'unaHoraType'].forEach(name =>
         document.querySelectorAll(`input[name="${name}"]`).forEach(r => r.checked = false)
     );
-    document.querySelectorAll('#fundaColors input[type="checkbox"]').forEach(cb => cb.checked = false);
+    limpiarPiezas();
     limpiarMarca();
+}
+
+// ========== Piezas por color y por tipo (Fundas) ==========
+// Cada pastilla de color o de tipo lleva un contador en `data-n`: un toque suma
+// una pieza («Negro ×3») y su botón «−» quita una; en 0 la pastilla se apaga.
+// El checkbox sigue ahí para el estilo de pastilla encendida (:checked + label).
+const PASTILLAS_PIEZAS = '#fundaColors input[type="checkbox"], #fundaTypes input[type="checkbox"]';
+
+function piezasDePastilla(cb) {
+    return Number(cb.dataset.n) || 0;
+}
+
+function pintarPastillaPiezas(cb) {
+    const n     = piezasDePastilla(cb);
+    const label = cb.nextElementSibling;
+    const menos = label?.nextElementSibling;
+    cb.checked = n > 0;
+    if (label) label.textContent = n > 1 ? `${cb.value} ×${n}` : cb.value;
+    if (menos?.classList.contains('pieza-menos')) menos.hidden = n === 0;
+}
+
+function ponerPiezas(cb, n) {
+    cb.dataset.n = String(Math.max(0, n));
+    pintarPastillaPiezas(cb);
+    actualizarCantidadFundas();
+}
+
+// Una pieza por cada toque, sean colores o tipos: color y tipo son la misma
+// dimensión. «Azul» es una funda y «Magsafe» es otra, no un color y un tipo de
+// la misma. Por eso «Azul ×2, Rojo + Transparente» son 4 piezas.
+//
+// No cambiar esto a contar solo colores: una funda «Para personalizar» sin
+// color quedaría en cantidad 0 y la app no dejaría agregarla.
+function actualizarCantidadFundas() {
+    const campo = document.getElementById('productQuantity');
+    if (!campo) return;
+    campo.value = [...document.querySelectorAll(PASTILLAS_PIEZAS)]
+        .reduce((suma, cb) => suma + piezasDePastilla(cb), 0);
+}
+
+// Una entrada por pieza: Negro ×3 → ['Negro', 'Negro', 'Negro']
+function piezasMarcadas(selectorGrupo) {
+    return [...document.querySelectorAll(`${selectorGrupo} input[type="checkbox"]`)]
+        .flatMap(cb => Array(piezasDePastilla(cb)).fill(cb.value));
+}
+
+function limpiarPiezas() {
+    document.querySelectorAll(PASTILLAS_PIEZAS).forEach(cb => {
+        cb.dataset.n = '0';
+        pintarPastillaPiezas(cb);
+    });
+    // En otra categoría la cantidad se escribe a mano: no se toca
+    if (document.getElementById('productCategory')?.value === 'Fundas') actualizarCantidadFundas();
+}
+
+function initPastillasPiezas() {
+    document.querySelectorAll(PASTILLAS_PIEZAS).forEach(cb => {
+        const label = cb.nextElementSibling;
+        if (!label || label.tagName !== 'LABEL') return;
+        const menos = document.createElement('button');
+        menos.type = 'button';
+        menos.className = 'pieza-menos';
+        menos.textContent = '−';
+        menos.setAttribute('aria-label', `Quitar una pieza de ${cb.value}`);
+        menos.hidden = true;
+        menos.addEventListener('click', () => ponerPiezas(cb, piezasDePastilla(cb) - 1));
+        label.after(menos);
+
+        // El toque en la pastilla cambia el checkbox; se ignora lo que quedó y
+        // se suma una pieza (si estaba en 0, queda en 1)
+        cb.addEventListener('change', () => ponerPiezas(cb, piezasDePastilla(cb) + 1));
+        cb.dataset.n = '0';
+    });
 }
 
 // ========== Marca de la funda ==========
@@ -589,19 +675,8 @@ function initFormulario() {
         });
     });
 
-    // Una pieza por cada casilla marcada, sean colores o tipos: color y tipo son
-    // la misma dimensión. «Azul» es una funda y «Magsafe» es otra, no un color y
-    // un tipo de la misma. Por eso «Azul, Rojo + Transparente» son 3 piezas.
-    //
-    // No cambiar esto a contar solo colores: una funda «Para personalizar» sin
-    // color quedaría en cantidad 0 y la app no dejaría agregarla.
-    const updateFundaQuantity = () => {
-        const count = document.querySelectorAll(
-            '#fundaColors input:checked, #fundaTypes input:checked').length;
-        document.getElementById('productQuantity').value = count;
-    };
-    document.querySelectorAll('#fundaColors input, #fundaTypes input')
-        .forEach(cb => cb.addEventListener('change', updateFundaQuantity));
+    // Contador de piezas en las pastillas de color y de tipo (ver initPastillasPiezas)
+    initPastillasPiezas();
 
     const borrarBtn = document.getElementById('borrarCompradasBtn');
     if (borrarBtn) borrarBtn.addEventListener('click', borrarCompradas);
@@ -656,8 +731,8 @@ async function onAgregarProducto() {
         return;
     }
 
-    // En fundas cada casilla marcada, sea color o tipo, es UNA funda por
-    // comprar: «Azul, Rojo, Lila + Transparente» son cuatro. El detalle de qué
+    // En fundas cada pieza, sea de un color o de un tipo, es UNA funda por
+    // comprar: «Azul ×2, Lila + Transparente» son cuatro. El detalle de qué
     // se consiguió de verdad se fija al comprar, no al anotar.
     if (parseInt(quantity) < 1) {
         showToast(category === 'Fundas'
@@ -666,9 +741,8 @@ async function onAgregarProducto() {
         return;
     }
 
-    const marcadas = sel => [...document.querySelectorAll(sel)].map(c => c.value);
-    const colors     = category === 'Fundas' ? marcadas('#fundaColors input:checked') : [];
-    const tiposFunda = category === 'Fundas' ? marcadas('#fundaTypes input:checked')  : [];
+    const colors     = category === 'Fundas' ? piezasMarcadas('#fundaColors') : [];
+    const tiposFunda = category === 'Fundas' ? piezasMarcadas('#fundaTypes')  : [];
     // La pastilla elegida o, si no se tocó ninguna, la que se deduce del nombre.
     // Sin marca no se guarda el campo: la lista la vuelve a deducir al pintar.
     const marca      = category === 'Fundas' ? (marcaSeleccionada() || marcaDe(name) || '') : '';
@@ -708,8 +782,7 @@ async function onAgregarProducto() {
     }
 
     document.getElementById('productName').value = '';
-    document.querySelectorAll('#fundaColors input, #fundaTypes input')
-        .forEach(cb => cb.checked = false);
+    limpiarPiezas();
     limpiarMarca();
     if (category === 'Fundas') document.getElementById('productQuantity').value = 0;
 }
@@ -770,16 +843,16 @@ function etiquetaTipo(p) {
 }
 
 function detalleRenglon(p) {
-    const variantes = [...(p.colors ?? []), ...(p.fundaTypes ?? [])];
-    return `${textoCantidad(p)}${variantes.length ? ` · ${variantes.join(', ')}` : ''}`;
+    const variantes = textoPiezas([...(p.colors ?? []), ...(p.fundaTypes ?? [])]);
+    return `${textoCantidad(p)}${variantes ? ` · ${variantes}` : ''}`;
 }
 
-// Lo que queda si se juntan los dos. En fundas cada color o tipo es una funda,
-// así que se juntan las casillas (sin repetir) en vez de sumar números.
+// Lo que queda si se juntan los dos. En fundas cada entrada es una pieza, así
+// que se suman piezas por variante: Negro ×2 + Negro ×1 = Negro ×3.
 function sumarRenglones(viejo, nuevo) {
     if (viejo.category === 'Fundas') {
-        const colors     = [...new Set([...(viejo.colors ?? []), ...(nuevo.colors ?? [])])];
-        const fundaTypes = [...new Set([...(viejo.fundaTypes ?? []), ...(nuevo.fundaTypes ?? [])])];
+        const colors     = sumarPiezas(viejo.colors, nuevo.colors);
+        const fundaTypes = sumarPiezas(viejo.fundaTypes, nuevo.fundaTypes);
         return { ...nuevo, colors, fundaTypes, quantity: colors.length + fundaTypes.length };
     }
     // Micas de local: se suman las piezas y las cajas salen de ahí
@@ -866,8 +939,9 @@ async function preguntarRepetido(viejo, nuevo) {
 
     // Si ya estaba anotado exactamente igual (renglonesIdenticos, en modelos.js)
     // y Sumar tampoco cambiaría nada, Reescribir y Sumar terminan en lo mismo:
-    // solo se avisa. Eso pasa en Fundas, donde Sumar junta casillas; en Micas y
-    // lo demás Sumar suma cantidades (2 + 2 = 4) y se pregunta como siempre.
+    // solo se avisa. Desde que Fundas suma piezas (Negro + Negro = Negro ×2),
+    // Sumar siempre cambia el renglón, así que en ninguna categoría con
+    // cantidades sale este aviso: se pregunta como siempre.
     if (renglonesIdenticos(viejo, nuevo, { conPrecio: CON_PRECIOS })
         && renglonesIdenticos(viejo, sumarRenglones(viejo, nuevo), { conPrecio: CON_PRECIOS })) {
         await abrirDialogo(`
