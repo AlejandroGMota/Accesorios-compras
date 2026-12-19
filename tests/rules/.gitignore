@@ -1,0 +1,3 @@
+node_modules/
+# Copia de ../../firestore.rules que hace `npm test` (el emulador no lee fuera de esta carpeta)
+firestore.rules

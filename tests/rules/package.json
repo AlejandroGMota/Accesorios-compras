@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Pruebas de firestore.rules contra el emulador. Solo corren en CI (.github/workflows/rules.yml).",
   "scripts": {
+    "pretest": "cp ../../firestore.rules ./firestore.rules",
     "test": "firebase emulators:exec --only firestore --project demo-accesorios \"node --test\""
   },
   "devDependencies": {
