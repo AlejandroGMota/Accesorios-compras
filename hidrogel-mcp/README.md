@@ -12,6 +12,7 @@ Chat de Claude ──(MCP)──▶ hidrogel.alejandrogmota.com ──▶ nginx 
 
 | Herramienta | Qué hace |
 |---|---|
+| `cotizaciones_hidrogel` | **Solo lectura.** Lista las cotizaciones una por una (id, fecha, cliente, tipos y piezas, total, anulada) y, con `hoja` (p. ej. NT68) o `tipo`, el cuadre de esa hoja: cuánto había, cuánto se vendió y la diferencia. Sin fechas, parte de donde parte el cuadre (último conteo o llegada). Sirve para ver por qué «No cuadra» una hoja; el cuadre sale de `sugerirPedido()` de `hidrogel-core.js` |
 | `cotizar` | Arma el texto de la cotización («Claro, sería: …») con las cuentas hechas y la guarda en `hidrogel_ventas`. El chat la llama **antes** de responder, así ninguna cotización se queda sin registrar. Si falta un precio sale «$?» y no se guarda; la misma cotización repetida en 10 min no se cuenta dos veces |
 | `anular_cotizacion` | Marca una cotización como anulada (corrección o error) |
 | `ventas_hidrogel` | Suma lo cotizado en un periodo, por tipo (por defecto, desde el último pedido) |
