@@ -67,6 +67,20 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAwAAAAMACAYAAACTgQCOAAAABmJLR0QA/w
         const PHONEWISE_BASE = 'https://phonewise.onrender.com/api';
         const MAX_RESULTS = 200; // Límite de resultados
 
+        // Lo que llega de las APIs de terceros se pinta como texto, nunca como HTML
+        function esc(texto) {
+            return String(texto ?? '').replace(/[&<>"']/g, c =>
+                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+        }
+        // Solo direcciones https; cualquier otra cosa se descarta
+        function urlSegura(url) {
+            try {
+                return new URL(url).protocol === 'https:' ? esc(url) : '';
+            } catch {
+                return '';
+            }
+        }
+
         // Inicializar
         document.addEventListener('DOMContentLoaded', () => {
             setupSourceTabs();
@@ -125,7 +139,7 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAwAAAAMACAYAAACTgQCOAAAABmJLR0QA/w
 
                     applyFilter();
                 } else {
-                    contentDiv.innerHTML = '<div class="no-results">No se encontraron resultados para "' + query + '"</div>';
+                    contentDiv.innerHTML = '<div class="no-results">No se encontraron resultados para "' + esc(query) + '"</div>';
                     document.getElementById('pagination').style.display = 'none';
                 }
             } catch (error) {
@@ -269,7 +283,7 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAwAAAAMACAYAAACTgQCOAAAABmJLR0QA/w
                     if (details && details.release_date) {
                         let releaseDate = details.release_date;
                         releaseDate = releaseDate.replace('Released ', '').replace('Exp. release ', '');
-                        dateCell.innerHTML = `<span class="release-date">${releaseDate}</span>`;
+                        dateCell.innerHTML = `<span class="release-date">${esc(releaseDate)}</span>`;
                     } else {
                         dateCell.innerHTML = '<span class="release-date">-</span>';
                     }
@@ -277,7 +291,7 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAwAAAAMACAYAAACTgQCOAAAABmJLR0QA/w
 
                 if (priceCell) {
                     if (details && details.price) {
-                        priceCell.innerHTML = `<span class="price-tag">${details.price}</span>`;
+                        priceCell.innerHTML = `<span class="price-tag">${esc(details.price)}</span>`;
                     } else {
                         priceCell.innerHTML = '<span class="price-tag">-</span>';
                     }
@@ -371,7 +385,7 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAwAAAAMACAYAAACTgQCOAAAABmJLR0QA/w
 
         // Construir URL de GSMArena desde el slug
         function getGSMArenaUrl(slug) {
-            return `https://www.gsmarena.com/${slug}.php`;
+            return `https://www.gsmarena.com/${encodeURIComponent(slug)}.php`;
         }
 
         // Renderizar tabla
@@ -423,16 +437,16 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAwAAAAMACAYAAACTgQCOAAAABmJLR0QA/w
                 tableHTML += `
                     <tr>
                         ${showImage ? `<td>
-                            <img src="${phone.image}"
-                                 alt="${phone.phone_name}"
+                            <img src="${urlSegura(phone.image)}"
+                                 alt="${esc(phone.phone_name)}"
                                  class="phone-image"
                                  loading="lazy"
                                  onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2260%22 height=%2280%22><rect fill=%22%23f0f0f0%22 width=%22100%%22 height=%22100%%22/><text x=%2250%%22 y=%2250%%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%23999%22 font-size=%2212%22>Sin img</text></svg>'">
                         </td>` : ''}
-                        <td><span class="brand-tag">${brand}</span></td>
-                        <td class="phone-name">${phone.phone_name}</td>
-                        <td><span class="release-date">${releaseDate}</span></td>
-                        <td><a href="${gsmUrl}" target="_blank" class="gsm-link">GSMArena</a></td>
+                        <td><span class="brand-tag">${esc(brand)}</span></td>
+                        <td class="phone-name">${esc(phone.phone_name)}</td>
+                        <td><span class="release-date">${esc(releaseDate)}</span></td>
+                        <td><a href="${esc(gsmUrl)}" target="_blank" rel="noopener noreferrer" class="gsm-link">GSMArena</a></td>
                     </tr>
                 `;
             });
