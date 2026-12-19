@@ -10,8 +10,9 @@ rules_version = '2';
 //
 //   6 · 2026-12-19 — primer endurecimiento sin pedir cuenta a los locales.
 //       Analytics pasa a pedir el login de admin, así que hidrogel_*,
-//       visitas_celinki y app quedan solo para admin (el conector de hidrogel
-//       y celinki-api usan cuenta de servicio y no pasan por aquí). En lo que
+//       visitas_celinki y app quedan solo para admin. celinki-api usa el
+//       Admin SDK; el conector de hidrogel necesita su cuenta de servicio en
+//       la VM ANTES de publicar esta versión (si no, deja de funcionar). En lo que
 //       siguen escribiendo los locales sin cuenta: nadie puede borrar los
 //       historiales de compras ni las ventas, cada colección solo acepta sus
 //       campos y con su tipo, y en un cambio solo se pueden tocar los campos
@@ -256,8 +257,9 @@ service cloud.firestore {
     }
 
     // ---------- Hidrogel ----------
-    // El conector (hidrogel-mcp) escribe con cuenta de servicio, que se salta
-    // estas reglas. El navegador solo entra desde la pestaña Hidrogel de
+    // El conector (hidrogel-mcp) tiene que entrar con cuenta de servicio
+    // (FIREBASE_SERVICE_ACCOUNT en su .env), que se salta estas reglas. Con
+    // solo la API key queda como visitante y aquí se le niega todo. El navegador solo entra desde la pestaña Hidrogel de
     // Analytics, con login de admin: lee todo, registra pedidos y compras,
     // marca la llegada de un pedido y anula ventas. Nada se borra.
     match /hidrogel_ventas/{docId} {
