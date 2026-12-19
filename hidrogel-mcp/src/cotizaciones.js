@@ -68,7 +68,7 @@ function textoCuadre(producto, x) {
     ];
     if (e.enCamino) lineas.push(`- En camino (no cuenta en la diferencia): ${formatoNumero(e.enCamino)}`);
     if (e.queda < 0) {
-        lineas.push('Para que cuadre: revisa arriba las cotizaciones que no se concretaron (pruebas, repetidas o cliente que no compró) ' +
+        lineas.push('Para que cuadre: revisa abajo las cotizaciones que no se concretaron (pruebas, repetidas o cliente que no compró) ' +
             'y anúlalas tú, o registra un conteo físico de la hoja. Esta herramienta no cambia nada.');
     }
     return lineas.join('\n');
@@ -103,7 +103,16 @@ export function armarCotizaciones({ ventas, pedidos, conteos = [], compras = [],
         .filter(v => !producto || piezasDeTipos(v, producto.tipos) > 0)
         .sort((a, b) => a.fecha - b.fecha);
 
-    const lineas = [`Cotizaciones${producto ? ` con ${producto.nombre}` : ''} del ${formatoFecha(inicio)} al ${formatoFecha(fin)}${origen}:`];
+    // En el celular se lee primero lo importante: el cuadre, y después la lista
+    const lineas = [];
+    if (cuadre) {
+        lineas.push(textoCuadre(producto, cuadre));
+        if (desde || hasta) lineas.push('(El cuadre siempre cuenta desde el último conteo o llegada, no desde las fechas que pediste.)');
+        lineas.push('');
+    } else if (s.noCuadran.length) {
+        lineas.push(`⚠ No cuadra: ${s.noCuadran.map(x => x.sku || x.descripcion).join(', ')}. Pide esta herramienta con esa hoja para ver sus cotizaciones y el cuadre.`, '');
+    }
+    lineas.push(`Cotizaciones${producto ? ` con ${producto.nombre}` : ''} del ${formatoFecha(inicio)} al ${formatoFecha(fin)}${origen}:`);
     if (!enVentana.length) lineas.push('(ninguna)');
     for (const v of enVentana.slice(0, MAX_COTIZACIONES)) {
         const detalle = (v.lineas || []).map(l => `${l.cantidad} ${l.tipo}`).join(', ');
@@ -122,12 +131,6 @@ export function armarCotizaciones({ ventas, pedidos, conteos = [], compras = [],
     lineas.push(`Total: ${validas.length} cotizaci${validas.length === 1 ? 'ón' : 'ones'} vigentes, ${formatoNumero(piezas)} pzs` +
         `${producto ? ' de esa hoja' : ''}${anuladas ? ` (más ${anuladas} anulada${anuladas === 1 ? '' : 's'})` : ''}.`);
 
-    if (cuadre) {
-        lineas.push('', textoCuadre(producto, cuadre));
-        if (desde || hasta) lineas.push('(El cuadre siempre cuenta desde el último conteo o llegada, no desde las fechas que pediste.)');
-    } else if (s.noCuadran.length) {
-        lineas.push('', `⚠ No cuadra: ${s.noCuadran.map(x => x.sku || x.descripcion).join(', ')}. Pide esta herramienta con esa hoja para ver sus cotizaciones y el cuadre.`);
-    }
     return lineas.join('\n');
 }
 

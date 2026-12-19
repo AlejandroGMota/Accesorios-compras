@@ -27,7 +27,8 @@ const ventas = [
 
 test('hoja NT68: lista sus cotizaciones desde la llegada y el cuadre no cuadra por 10', () => {
     const t = C.armarCotizaciones({ ventas, pedidos, hoja: 'nt68', ahora: AHORA });
-    assert.match(t, /^Cotizaciones con NT68 \(HD\) del 1 dic 2026 al 19 dic 2026 \(desde la llegada del pedido del 1 dic 2026/);
+    assert.match(t, /^Cuadre de NT68 \(HD\):\n- Había: 100/);   // lo importante primero
+    assert.match(t, /\nCotizaciones con NT68 \(HD\) del 1 dic 2026 al 19 dic 2026 \(desde la llegada del pedido del 1 dic 2026/);
     assert.doesNotMatch(t, /\[id v0\]/);   // antes de la llegada
     assert.doesNotMatch(t, /\[id v4\]/);   // solo Matte
     assert.match(t, /2 dic 2026 11:00 · Cliente v1 · 60 HD, 5 Matte · 60 de la hoja · \$780 \[id v1\]/);
