@@ -784,9 +784,12 @@ async function preguntarRepetido(viejo, nuevo) {
         ? new Date(viejo.creado).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })
         : '';
 
-    // Si ya estaba anotado exactamente igual (renglonesIdenticos, en modelos.js),
-    // Reescribir y Sumar terminan en lo mismo: solo se avisa
-    if (renglonesIdenticos(viejo, nuevo, { conPrecio: CON_PRECIOS })) {
+    // Si ya estaba anotado exactamente igual (renglonesIdenticos, en modelos.js)
+    // y Sumar tampoco cambiaría nada, Reescribir y Sumar terminan en lo mismo:
+    // solo se avisa. Eso pasa en Fundas, donde Sumar junta casillas; en Micas y
+    // lo demás Sumar suma cantidades (2 + 2 = 4) y se pregunta como siempre.
+    if (renglonesIdenticos(viejo, nuevo, { conPrecio: CON_PRECIOS })
+        && renglonesIdenticos(viejo, sumarRenglones(viejo, nuevo), { conPrecio: CON_PRECIOS })) {
         await abrirDialogo(`
             <form method="dialog">
                 <p class="dialogo-etiqueta">Ya está en la lista</p>
