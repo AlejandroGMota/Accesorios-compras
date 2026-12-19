@@ -121,7 +121,7 @@ Para que funcione hay que abrir la app **una vez con señal** después de instal
 
 ### Renglones repetidos
 
-Al agregar, si ya hay un renglón **sin palomear** con el mismo modelo, categoría y tipo, la app pregunta: *Reescribir* (deja la cantidad nueva), *Sumar*, *Guardar los dos* o *Cancelar*. El modelo se compara normalizado con `modelos.js`: `15`, `ip 15` e `iPhone 15` son el mismo; `a15` y `Samsung A15` son Samsung. En micas también cuentan los alias que comparten mica (`13` y `14`); en fundas no.
+Al agregar, si ya hay un renglón **sin palomear** con el mismo modelo, categoría y tipo, la app pregunta: *Reescribir* (deja la cantidad nueva), *Sumar*, *Guardar los dos* o *Cancelar*. El modelo se compara normalizado con `modelos.js`: `15`, `ip 15` e `iPhone 15` son el mismo; `a15` y `Samsung A15` son Samsung. En micas también cuentan los alias que comparten mica (`13` y `14`); en fundas no. Si el renglón nuevo es **idéntico** al que ya estaba (mismo nombre sin importar mayúsculas, acentos ni espacios; misma cantidad; mismas variantes en cualquier orden; y mismo precio en las listas con precios), no pregunta: avisa «Ya está agregado exactamente así» con un solo botón. La comparación es `renglonesIdenticos()` en `modelos.js`, con pruebas en `tests/` (`node --test tests/*.test.js`).
 
 ## Categorías de Productos
 
