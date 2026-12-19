@@ -108,8 +108,8 @@ function marcaEfectiva(p) {
 //   - nombre: sin distinguir mayúsculas, acentos ni espacios de más
 //     («60 Fusion » = «60 fusion»), pero escrito igual: «ip 15» ≠ «iPhone 15»
 //   - categoría, tipo, cantidad y piezas (micas de local)
-//   - variantes (colores y tipos de funda): como conjunto, sin importar el
-//     orden ni las mayúsculas
+//   - variantes (colores y tipos de funda): mismo conteo por variante, sin
+//     importar el orden ni las mayúsculas («Negro ×3» ≠ «Negro ×2»)
 //   - precio: solo con `conPrecio`, porque el local no lo ve ni lo captura
 //   - marca (Fundas): la guardada o, en renglones viejos, la deducida
 // Cualquier diferencia da false y se pregunta como siempre.
@@ -118,7 +118,8 @@ function renglonesIdenticos(viejo, nuevo, { conPrecio = true } = {}) {
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .toLowerCase().replace(/\s+/g, ' ').trim();
     const numero = n => Number(n) || 0;
-    const variantes = p => [...new Set([...(p.colors ?? []), ...(p.fundaTypes ?? [])].map(texto))]
+    // Sin Set: cada entrada es una pieza y las repetidas cuentan
+    const variantes = p => [...(p.colors ?? []), ...(p.fundaTypes ?? [])].map(texto)
         .sort().join('|');
 
     return texto(viejo.name) === texto(nuevo.name)
@@ -131,10 +132,47 @@ function renglonesIdenticos(viejo, nuevo, { conPrecio = true } = {}) {
         && (!conPrecio || numero(viejo.price) === numero(nuevo.price));
 }
 
+// ========== Piezas por variante (Fundas) ==========
+// `colors` y `fundaTypes` (y `colores`/`tipos` en fundas_compras) llevan UNA
+// entrada por pieza, y una variante se puede repetir: 3 negras y 2 rojas son
+// ['Negro', 'Negro', 'Negro', 'Rojo', 'Rojo']. Así la forma de los datos no
+// cambia, la cantidad sigue siendo colores + tipos y los renglones viejos (sin
+// repetidos) se leen igual.
+
+// [[variante, piezas], …] en el orden en que aparece cada variante por primera vez
+function contarPiezas(lista) {
+    const cuenta = new Map();
+    for (const v of lista ?? []) cuenta.set(v, (cuenta.get(v) ?? 0) + 1);
+    return [...cuenta];
+}
+
+// «Negro ×3, Rojo ×2»; la que va sola, sin «×1»
+function textoPiezas(lista) {
+    return contarPiezas(lista).map(([v, n]) => n > 1 ? `${v} ×${n}` : v).join(', ');
+}
+
+// Sumar dos renglones: Negro ×2 + Negro ×1 = Negro ×3, con las iguales juntas
+function sumarPiezas(a, b) {
+    return contarPiezas([...(a ?? []), ...(b ?? [])]).flatMap(([v, n]) => Array(n).fill(v));
+}
+
+// Lo que queda al comprar parte: se quita UNA entrada por cada pieza comprada
+// («quitar ['Negro']» de 3 negras deja 2), no todas las de esa variante
+function quitarPiezas(lista, quitar) {
+    const falta = new Map(contarPiezas(quitar));
+    return (lista ?? []).filter(v => {
+        const n = falta.get(v) ?? 0;
+        if (!n) return true;
+        falta.set(v, n - 1);
+        return false;
+    });
+}
+
 // Para las pruebas con node (tests/); en el navegador no hace nada
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         claveNombre, modeloCanonico, parsearAliases, renglonesIdenticos,
         MARCAS, marcaDe, marcaEfectiva,
+        contarPiezas, textoPiezas, sumarPiezas, quitarPiezas,
     };
 }

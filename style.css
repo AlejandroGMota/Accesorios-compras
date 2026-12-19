@@ -192,6 +192,27 @@ select:focus {
     color: white;
 }
 
+/* Fundas: el «−» que sigue a una pastilla con piezas (contador en lista-core.js) */
+.pill-group .pieza-menos {
+    align-self: center;
+    width: 30px;
+    height: 30px;
+    margin-left: -4px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1.5px solid var(--primary);
+    background: var(--surface);
+    color: var(--primary);
+    font-size: 1.1em;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.pill-group .pieza-menos[hidden] {
+    display: none;
+}
+
 /* ========== Botón principal ========== */
 .btn-primary {
     width: 100%;

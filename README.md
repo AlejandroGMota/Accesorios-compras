@@ -121,7 +121,7 @@ Para que funcione hay que abrir la app **una vez con señal** después de instal
 
 ### Renglones repetidos
 
-Al agregar, si ya hay un renglón **sin palomear** con el mismo modelo, categoría y tipo, la app pregunta: *Reescribir* (deja la cantidad nueva), *Sumar*, *Guardar los dos* o *Cancelar*. El modelo se compara normalizado con `modelos.js`: `15`, `ip 15` e `iPhone 15` son el mismo; `a15` y `Samsung A15` son Samsung. En micas también cuentan los alias que comparten mica (`13` y `14`); en fundas no. Si el renglón nuevo es **idéntico** al que ya estaba (mismo nombre sin importar mayúsculas, acentos ni espacios; misma cantidad; mismas variantes en cualquier orden; y mismo precio en las listas con precios) **y Sumar tampoco cambiaría nada**, no pregunta: avisa «Ya está agregado exactamente así» con un solo botón. En la práctica eso pasa en Fundas, donde Sumar junta casillas; en Micas y lo demás Sumar suma cantidades, así que sigue el diálogo de siempre. La comparación es `renglonesIdenticos()` en `modelos.js`, con pruebas en `tests/` (`node --test tests/*.test.js`).
+Al agregar, si ya hay un renglón **sin palomear** con el mismo modelo, categoría y tipo, la app pregunta: *Reescribir* (deja la cantidad nueva), *Sumar*, *Guardar los dos* o *Cancelar*. El modelo se compara normalizado con `modelos.js`: `15`, `ip 15` e `iPhone 15` son el mismo; `a15` y `Samsung A15` son Samsung. En micas también cuentan los alias que comparten mica (`13` y `14`); en fundas no. Si el renglón nuevo es **idéntico** al que ya estaba (mismo nombre sin importar mayúsculas, acentos ni espacios; misma cantidad; mismo conteo por variante en cualquier orden; y mismo precio en las listas con precios) **y Sumar tampoco cambiaría nada**, no pregunta: avisa «Ya está agregado exactamente así» con un solo botón. Desde que Fundas cuenta piezas por variante, Sumar cambia el renglón en todas las categorías (2 + 2 = 4; Negro + Negro = Negro ×2), así que sigue el diálogo de siempre y el aviso queda solo como resguardo. La comparación es `renglonesIdenticos()` en `modelos.js`, con pruebas en `tests/` (`node --test tests/*.test.js`).
 
 ## Categorías de Productos
 
@@ -161,6 +161,14 @@ Al elegir «Fundas» aparece el grupo **Marca** con una pastilla por marca (Sams
 - Los renglones anotados antes no se migran: toman al pintar la marca que se deduce de su nombre (`marcaEfectiva`).
 - Para los repetidos, una «a58» Samsung y una OPPO son renglones distintos.
 - Pruebas: `tests/marcas.test.js` (`node --test tests/*.test.js`). La lista global (`global.html`) no agrupa por marca.
+
+#### Varias piezas por color o por tipo
+Cada pastilla de color o de tipo lleva un contador: un toque suma una pieza («Negro ×3») y el botón **−** que aparece al lado quita una; en 0 la pastilla se apaga. La cantidad es la suma de todas las piezas, colores más tipos.
+
+- Los datos no cambian de forma: `colors`/`fundaTypes` (en `items`) y `colores`/`tipos` (en `fundas_compras`) siguen siendo listas con una entrada por pieza, que ahora se pueden repetir: `['Negro', 'Negro', 'Negro', 'Rojo', 'Rojo']`. Los renglones viejos, sin repetidos, se leen igual.
+- El renglón muestra «Negro ×3, Rojo ×2». **Sumar** junta piezas por variante (Negro ×2 + Negro ×1 = Negro ×3), así que en Fundas ya no sale el aviso «Ya está agregado»: sale el diálogo de siempre.
+- En **compré menos** hay un chip por variante: cada toque suma una pieza de esa variante («Negro 2 de 3») y pasando de todas vuelve a 0. Lo que no se marca sigue pendiente.
+- Las funciones están en `modelos.js` (`contarPiezas`, `textoPiezas`, `sumarPiezas`, `quitarPiezas`) con pruebas en `tests/piezas.test.js`.
 
 ### 4. **Fundas Nuevas**
 Prioridades:
