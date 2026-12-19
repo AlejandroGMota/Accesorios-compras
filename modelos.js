@@ -168,11 +168,43 @@ function quitarPiezas(lista, quitar) {
     });
 }
 
+// Piezas de un renglón de fundas. Lo normal es que la cantidad sea colores +
+// tipos, pero la cantidad se puede escribir a mano (y así se hacía antes de
+// las pastillas): «a15, 5 piezas, Negro + Rojo» son 5, no 2, y un renglón sin
+// pastillas con cantidad 4 son 4, no 0. Las piezas sin variante cuentan igual.
+function piezasFundas(p) {
+    const variantes = (p?.colors?.length ?? 0) + (p?.fundaTypes?.length ?? 0);
+    return Math.max(Math.round(Number(p?.quantity)) || 0, variantes);
+}
+
+// Sumar dos renglones de fundas sin perder las piezas que no tienen variante
+function sumarFundas(viejo, nuevo) {
+    return {
+        colors:     sumarPiezas(viejo.colors, nuevo.colors),
+        fundaTypes: sumarPiezas(viejo.fundaTypes, nuevo.fundaTypes),
+        quantity:   piezasFundas(viejo) + piezasFundas(nuevo),
+    };
+}
+
+// Lo que queda pendiente al comprar algunas piezas por variante
+// (`compradas` = {colores, tipos}, una entrada por pieza)
+function quedanFundas(product, compradas) {
+    const colors     = quitarPiezas(product.colors, compradas.colores);
+    const fundaTypes = quitarPiezas(product.fundaTypes, compradas.tipos);
+    const compro     = (compradas.colores?.length ?? 0) + (compradas.tipos?.length ?? 0);
+    return {
+        colors,
+        fundaTypes,
+        quantity: Math.max(piezasFundas(product) - compro, colors.length + fundaTypes.length),
+    };
+}
+
 // Para las pruebas con node (tests/); en el navegador no hace nada
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         claveNombre, modeloCanonico, parsearAliases, renglonesIdenticos,
         MARCAS, marcaDe, marcaEfectiva,
         contarPiezas, textoPiezas, sumarPiezas, quitarPiezas,
+        piezasFundas, sumarFundas, quedanFundas,
     };
 }
