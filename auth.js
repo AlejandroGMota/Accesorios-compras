@@ -1,9 +1,12 @@
-// Candado de las páginas de admin y de la lista global.
+// Candado de las páginas de admin, de la lista global y de Analytics.
 //
 // Ojo con qué protege y qué no: las listas de los locales escriben sin cuenta,
-// así que `items` sigue abierto en las reglas. Este login esconde la pantalla,
-// no los datos. Lo que sí queda cerrado de verdad es crear y borrar locales:
-// eso las reglas solo lo permiten con esta sesión.
+// así que `items`, las compras y las ventas siguen legibles en las reglas. Lo
+// que sí queda cerrado de verdad con esta sesión: crear y borrar locales,
+// cambiar precios, y todo hidrogel_* y visitas_celinki (reglas v6).
+//
+// La sesión se guarda en el navegador (persistencia por defecto de Firebase):
+// en el celular se entra una vez y queda, hasta que se pica «Salir».
 
 const PLANTILLA_LOGIN = `
 <div id="authOverlay" class="auth-overlay">
@@ -45,7 +48,16 @@ function mensajeDeError(codigo = '') {
 }
 
 // Deja la página tapada hasta que haya sesión. Devuelve el usuario.
+// Se puede llamar desde varios scripts de la misma página (Analytics lo hace
+// desde la pestaña de fundas y desde la de hidrogel): todos esperan el mismo
+// login y el formulario se pone una sola vez.
+let _sesionAdmin = null;
 function protegerPagina() {
+    _sesionAdmin ??= abrirSesionAdmin();
+    return _sesionAdmin;
+}
+
+function abrirSesionAdmin() {
     return new Promise(resolve => {
         document.body.insertAdjacentHTML('beforeend', PLANTILLA_LOGIN);
         const overlay = document.getElementById('authOverlay');
