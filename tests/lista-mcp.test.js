@@ -43,6 +43,21 @@ test('modelos: las piezas por variante dan lo mismo que modelos.js cuando ya las
     assert.equal(L.textoPiezas(a), app.textoPiezas(a));
 });
 
+test('modelos: piezasFundas da lo mismo que modelos.js cuando ya la tiene', t => {
+    if (!app.piezasFundas) return t.skip('modelos.js todavía sin piezasFundas');
+    for (const p of [{ quantity: 5, colors: ['Negro'] }, { quantity: 4 }, { quantity: 1, colors: ['A', 'B'] }, {}])
+        assert.equal(L.piezasFundas(p), app.piezasFundas(p));
+});
+
+test('Fundas con piezas sin variante: Sumar y comprar parte no las pierden', () => {
+    const sinPastillas = { category: 'Fundas', name: 'a15', quantity: 4, colors: [], fundaTypes: [] };
+    assert.equal(L.sumarRenglones(sinPastillas, { ...sinPastillas, quantity: 2 }).quantity, 6);
+    const aMano = { category: 'Fundas', name: 'a15', quantity: 5, colors: ['Negro', 'Rojo'], fundaTypes: [] };
+    const plan = L.planCompraParcial(aMano, { colores: ['Negro'], tipos: [] });
+    assert.equal(plan.restante, 4);
+    assert.deepEqual(plan.quedan, { colors: ['Rojo'], fundaTypes: [] });
+});
+
 // ---------- Armar el renglón ----------
 
 test('agregar Fundas: piezas por color y tipo, cantidad y marca deducida', () => {

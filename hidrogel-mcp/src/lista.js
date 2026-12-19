@@ -102,6 +102,13 @@ export function sumarPiezas(a, b) {
     return contarPiezas([...(a ?? []), ...(b ?? [])]).flatMap(([v, n]) => Array(n).fill(v));
 }
 
+// Copia de piezasFundas (modelos.js): la cantidad anotada a mano cuenta
+// aunque haya menos variantes; las piezas sin variante no se pierden
+export function piezasFundas(p) {
+    const variantes = (p?.colors?.length ?? 0) + (p?.fundaTypes?.length ?? 0);
+    return Math.max(Math.round(Number(p?.quantity)) || 0, variantes);
+}
+
 export function quitarPiezas(lista, quitar) {
     const falta = new Map(contarPiezas(quitar));
     return (lista ?? []).filter(v => {
@@ -292,7 +299,7 @@ export function sumarRenglones(viejo, nuevo) {
     if (viejo.category === 'Fundas') {
         const colors     = sumarPiezas(viejo.colors, nuevo.colors);
         const fundaTypes = sumarPiezas(viejo.fundaTypes, nuevo.fundaTypes);
-        return { ...nuevo, colors, fundaTypes, quantity: colors.length + fundaTypes.length };
+        return { ...nuevo, colors, fundaTypes, quantity: piezasFundas(viejo) + piezasFundas(nuevo) };
     }
     if (viejo.piezas && nuevo.piezas) {
         const piezas = viejo.piezas + nuevo.piezas;
@@ -340,11 +347,12 @@ export function planCompraParcial(product, elegido) {
             colors:     quitarPiezas(product.colors, compradas.colores),
             fundaTypes: quitarPiezas(product.fundaTypes, compradas.tipos),
         };
+        const cantidad = compradas.colores.length + compradas.tipos.length;
         return {
             compradas,
-            cantidad: compradas.colores.length + compradas.tipos.length,
+            cantidad,
             quedan,
-            restante: quedan.colors.length + quedan.fundaTypes.length,
+            restante: Math.max(piezasFundas(product) - cantidad, quedan.colors.length + quedan.fundaTypes.length),
         };
     }
     return { compradas: null, cantidad: elegido, quedan: null, restante: product.quantity - elegido };
