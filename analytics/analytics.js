@@ -1671,6 +1671,8 @@ async function initMicas(aliasMap, locales) {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
+    // Sin sesión de admin no se lee nada: las visitas y hidrogel lo exigen
+    await protegerPagina();
     // Los alias y los locales los ocupan las dos pestañas. De ahí cada una va
     // por su lado: si la de fundas truena, micas sigue pintando igual.
     const [aliasMap, locales] = await Promise.all([cargarAliases(), cargarLocales()]);

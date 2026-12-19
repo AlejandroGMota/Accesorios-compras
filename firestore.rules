@@ -1,13 +1,22 @@
 rules_version = '2';
 
 // ===========================================================================
-// VERSIÓN DEL ARCHIVO: 5  ·  2026-11-03
+// VERSIÓN DEL ARCHIVO: 6  ·  2026-12-19
 //
 // ⚠️ El `rules_version = '2'` de arriba NO es esta versión. Esa es la del
 // lenguaje de reglas de Firestore y solo acepta '1' o '2': si se cambia por
 // un 2.1 o parecido, la consola rechaza el archivo entero al publicarlo.
 // El seguimiento de nuestros cambios vive aquí abajo.
 //
+//   6 · 2026-12-19 — primer endurecimiento sin pedir cuenta a los locales.
+//       Analytics pasa a pedir el login de admin, así que hidrogel_*,
+//       visitas_celinki y app quedan solo para admin (el conector de hidrogel
+//       y celinki-api usan cuenta de servicio y no pasan por aquí). En lo que
+//       siguen escribiendo los locales sin cuenta: nadie puede borrar los
+//       historiales de compras ni las ventas, cada colección solo acepta sus
+//       campos y con su tipo, y en un cambio solo se pueden tocar los campos
+//       que la app de verdad cambia. Leer `items`, las compras y las ventas
+//       sigue abierto: lo cierra el login por local (F2).
 //   5 · 2026-11-03 — se agrega `visitas_celinki`: visitas y clics de
 //       celinki.com. Las escribe solo celinki-api desde la VM con el Admin SDK
 //       (que no pasa por estas reglas); ningún navegador puede escribir. Se
@@ -41,12 +50,24 @@ rules_version = '2';
 // archivo no se publica solo. Hay que pegarlo en la consola
 // (Firestore Database → Rules → Publicar) para que surta efecto.
 //
-// Criterio actual: las listas quedan abiertas, porque la gente de cada local
-// anota sin cuenta. Lo único que pide sesión es administrar locales.
-// Eso significa que los datos siguen siendo legibles por quien conozca el
-// proyecto: el login de admin y de la lista global esconde la pantalla, no
-// los datos. Cerrarlos de verdad pide login (aunque sea anónimo) en las
-// listas de local.
+// Criterio actual (v6): las listas y la página de ventas de cada local siguen
+// sin cuenta, así que lo que ellas leen (items, compras, ventas, locales,
+// precios) sigue legible por quien conozca el proyecto. Lo que sí cierran
+// estas reglas:
+//   - Analytics, admin y la lista global piden el login de admin. Lo que solo
+//     usan ellas (hidrogel_*, visitas_celinki, app) es solo de admin.
+//   - Lo que escriben los locales se valida: campos permitidos, tipos y
+//     tamaños, y en un cambio solo los campos que la app de verdad cambia.
+//   - Ningún historial se borra desde el navegador (compras, ventas,
+//     hidrogel). Lo único que se borra son renglones de `items`.
+// Cerrar también la lectura pide sesión por local (F2: enlace de activación
+// que deja la sesión guardada en el celular).
+//
+// Ojo con los cambios hechos sin señal: Firestore los guarda en el teléfono y
+// los sube después. Si estas reglas rechazan uno, se pierde al subir. Por eso
+// las validaciones son de forma (campos, tipos, tamaños) y no de valores de
+// negocio, y en un cambio se revisa solo lo que cambió: un renglón viejo con
+// algún campo raro no queda trabado.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -60,6 +81,33 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    // ---------- Ayudas para validar ----------
+    // `ks` es el conjunto de campos a revisar: en un alta, todos los del
+    // documento; en un cambio, solo los que cambian (affectedKeys). Un campo
+    // que se borra con FieldValue.delete() está en `ks` pero ya no en `d`, y
+    // por eso se lee con get(k, valor que pasa).
+    function revisa(ks, k) { return k in ks; }
+    function texto(d, ks, k, max) {
+      return !revisa(ks, k) || !(k in d) || (d[k] is string && d[k].size() <= max);
+    }
+    function numero(d, ks, k) {
+      return !revisa(ks, k) || !(k in d) || d[k] is number;
+    }
+    // colors/fundaTypes y colores/tipos llevan una entrada por pieza
+    // (['Negra', 'Negra', 'Roja'] = 3 piezas), así que se repiten: el tope de
+    // 500 es por renglón. Si algún día se guardan como {color: piezas}, hay
+    // que cambiar esta revisión antes de publicar ese cambio.
+    function lista(d, ks, k, max) {
+      return !revisa(ks, k) || !(k in d) || (d[k] is list && d[k].size() <= max);
+    }
+    function fecha(d, ks, k) {
+      return !revisa(ks, k) || !(k in d) || d[k] is timestamp;
+    }
+    function cambios() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---------- Admins ----------
     // La lista de administradores se gestiona solo desde la consola. Cada quien
     // puede consultar si es admin, para que el panel avise en vez de fallar
     // callado al guardar.
@@ -68,9 +116,36 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Productos por comprar. Los anota quien esté en el local, sin cuenta.
+    // ---------- Renglones de la lista ----------
+    // Los anota quien esté en el local, sin cuenta. Se pueden borrar (eliminar
+    // un renglón, «quitar comprados»); su historial vive en las compras.
+    function itemValido(d, ks) {
+      return texto(d, ks, 'name', 120)
+          && numero(d, ks, 'price')
+          && numero(d, ks, 'quantity')
+          && texto(d, ks, 'category', 40)
+          && texto(d, ks, 'type', 60)
+          && lista(d, ks, 'colors', 500)
+          && lista(d, ks, 'fundaTypes', 500)
+          && numero(d, ks, 'piezas')
+          && texto(d, ks, 'local', 60)
+          && (!revisa(ks, 'comprada') || d.get('comprada', null) == null || d.comprada is number)
+          && numero(d, ks, 'creado')
+          && texto(d, ks, 'analyticsId', 60)
+          && texto(d, ks, 'marca', 40);
+    }
     match /items/{itemId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if esAdmin() || (
+            request.resource.data.keys().hasOnly(['name', 'price', 'quantity', 'category', 'type',
+                'colors', 'fundaTypes', 'piezas', 'local', 'comprada', 'creado', 'analyticsId', 'marca'])
+            && request.resource.data.keys().hasAll(['name', 'category', 'local'])
+            && itemValido(request.resource.data, request.resource.data.keys()));
+      allow update: if esAdmin() || (
+            cambios().hasOnly(['quantity', 'price', 'colors', 'fundaTypes', 'piezas',
+                'analyticsId', 'comprada', 'marca'])
+            && itemValido(request.resource.data, cambios()));
+      allow delete: if true;
     }
 
     // Los locales los lee cualquiera (las listas necesitan su nombre),
@@ -87,63 +162,118 @@ service cloud.firestore {
       allow write: if esAdmin();
     }
 
-    // Visitas de celinki.com: solo las escribe celinki-api (Admin SDK)
+    // Visitas de celinki.com: las escribe solo celinki-api (Admin SDK) y las
+    // lee Analytics, que ahora pide login de admin.
     match /visitas_celinki/{docId} {
-      allow read:  if true;
+      allow read:  if esAdmin();
       allow write: if false;
     }
 
-    // Historial de compras de micas: lo escribe la lista al agregar y palomear
+    // ---------- Historial de compras ----------
+    // micas_compras, fundas_compras y compras (el resto de categorías, con
+    // `categoria`). Los escribe la lista al anotar, palomear, comprar parte y
+    // borrar sin comprar (eso último lo marca `anulado`, no lo borra). Lo leen
+    // la lista, la página de ventas y Analytics. Nunca se borran desde el
+    // navegador: un error se corrige marcándolo, como en ventas.
+    function registroValido(d, ks) {
+      return texto(d, ks, 'nombre', 120)
+          && texto(d, ks, 'nombre_original', 120)
+          && texto(d, ks, 'modelo', 120)
+          && texto(d, ks, 'modelo_original', 120)
+          && texto(d, ks, 'tipo', 60)
+          && numero(d, ks, 'precio')
+          && numero(d, ks, 'cantidad')
+          && texto(d, ks, 'local', 60)
+          && fecha(d, ks, 'fecha')
+          && numero(d, ks, 'mes')
+          && numero(d, ks, 'año')
+          && (!revisa(ks, 'estado') || d.get('estado', 'pendiente') in ['pendiente', 'comprado', 'anulado'])
+          && lista(d, ks, 'colores', 500)
+          && lista(d, ks, 'tipos', 500)
+          && texto(d, ks, 'categoria', 40)
+          && fecha(d, ks, 'comprado')
+          && (!revisa(ks, 'anulado') || d.get('anulado', false) is bool)
+          && texto(d, ks, 'marca', 40);
+    }
+    function altaRegistro() {
+      return request.resource.data.keys().hasOnly(['nombre', 'nombre_original', 'modelo',
+              'modelo_original', 'tipo', 'precio', 'cantidad', 'local', 'fecha', 'mes', 'año',
+              'estado', 'colores', 'tipos', 'categoria', 'comprado', 'anulado', 'marca'])
+          && request.resource.data.keys().hasAll(['estado', 'fecha'])
+          && registroValido(request.resource.data, request.resource.data.keys());
+    }
+    function cambioRegistro() {
+      return cambios().hasOnly(['cantidad', 'precio', 'colores', 'tipos', 'comprado',
+              'estado', 'anulado', 'marca'])
+          && registroValido(request.resource.data, cambios());
+    }
     match /micas_compras/{docId} {
-      allow read, write: if true;
+      allow read:   if true;
+      allow create: if esAdmin() || altaRegistro();
+      allow update: if esAdmin() || cambioRegistro();
+      allow delete: if false;
     }
-
-    // Historial de compras de fundas. Mismo criterio que micas_compras: lo
-    // escribe la lista del local, que no tiene cuenta.
     match /fundas_compras/{docId} {
-      allow read, write: if true;
+      allow read:   if true;
+      allow create: if esAdmin() || altaRegistro();
+      allow update: if esAdmin() || cambioRegistro();
+      allow delete: if false;
     }
-
-    // Historial de todo lo demás (Hidrogel, Fundas nuevas, 1hora, Refacciones,
-    // Otros) en una sola colección, con el campo `categoria` diciendo de cuál
-    // es. El documento es idéntico en todas y ninguna tiene análisis propio,
-    // así que Analytics las lee de un tirón en vez de con una consulta por
-    // categoría.
     match /compras/{docId} {
-      allow read, write: if true;
-    }
-
-    // Ventas de fundas, desde `venta.html`. Las registra quien atiende el
-    // local, que tampoco tiene cuenta, así que se escribe abierto como el
-    // resto. Una venta mal capturada no se borra: se marca `anulada`, y por eso
-    // el borrado sí queda prohibido — es lo único irreversible.
-    match /fundas_ventas/{docId} {
-      allow read, create, update: if true;
+      allow read:   if true;
+      allow create: if esAdmin() || altaRegistro();
+      allow update: if esAdmin() || cambioRegistro();
       allow delete: if false;
     }
 
-    // Documento viejo de la lista (respaldo) y bandera de la migración
+    // ---------- Ventas de fundas ----------
+    // Desde `venta.html`, sin cuenta. Una venta mal capturada no se borra: se
+    // marca `anulada` (reversible). Es lo único que se puede cambiar.
+    match /fundas_ventas/{docId} {
+      allow read: if true;
+      allow create: if
+            request.resource.data.keys().hasOnly(['modelo', 'modelo_original', 'tipo', 'variante',
+                'cantidad', 'local', 'fecha', 'mes', 'año', 'marca'])
+            && request.resource.data.keys().hasAll(['modelo', 'cantidad', 'local', 'fecha'])
+            && texto(request.resource.data, request.resource.data.keys(), 'modelo', 120)
+            && texto(request.resource.data, request.resource.data.keys(), 'modelo_original', 120)
+            && texto(request.resource.data, request.resource.data.keys(), 'tipo', 60)
+            && texto(request.resource.data, request.resource.data.keys(), 'variante', 60)
+            && numero(request.resource.data, request.resource.data.keys(), 'cantidad')
+            && texto(request.resource.data, request.resource.data.keys(), 'local', 60)
+            && fecha(request.resource.data, request.resource.data.keys(), 'fecha')
+            && numero(request.resource.data, request.resource.data.keys(), 'mes')
+            && numero(request.resource.data, request.resource.data.keys(), 'año')
+            && texto(request.resource.data, request.resource.data.keys(), 'marca', 40);
+      allow update: if cambios().hasOnly(['anulada']) && request.resource.data.anulada is bool;
+      allow delete: if false;
+    }
+
+    // Documento viejo de la lista (respaldo) y bandera de la migración: solo
+    // los usa migrar.html, que pide login de admin.
     match /app/{docId} {
-      allow read, write: if true;
+      allow read, write: if esAdmin();
     }
 
-    // Hidrogel. El conector escribe con cuenta de servicio, que se salta
-    // estas reglas; esto es para que la pestaña de Analytics pueda leer.
+    // ---------- Hidrogel ----------
+    // El conector (hidrogel-mcp) escribe con cuenta de servicio, que se salta
+    // estas reglas. El navegador solo entra desde la pestaña Hidrogel de
+    // Analytics, con login de admin: lee todo, registra pedidos y compras,
+    // marca la llegada de un pedido y anula ventas. Nada se borra.
     match /hidrogel_ventas/{docId} {
-      allow read, write: if true;
+      allow read, update: if esAdmin();
+      allow create, delete: if false;
     }
-
     match /hidrogel_pedidos/{docId} {
-      allow read, write: if true;
+      allow read, create, update: if esAdmin();
+      allow delete: if false;
     }
-
     match /hidrogel_conteos/{docId} {
-      allow read, create: if true;
+      allow read, create: if esAdmin();
       allow update, delete: if false;
     }
-
     match /hidrogel_compras/{docId} {
-      allow read, create: if true;
+      allow read, create: if esAdmin();
       allow update, delete: if false;
     }
   }

@@ -309,4 +309,5 @@ $('hidro-cotizaciones').addEventListener('click', async e => {
 $('hidro-fecha').value = diaMx(new Date());
 $('hidro-compra-fecha').value = diaMx(new Date());
 $('hidro-compra-producto').innerHTML = SIN_KASR.map(x => `<option value="${esc(x.id)}">${esc(x.descripcion)}</option>`).join('');
-refrescar();
+// protegerPagina viene de ../auth.js; con la sesión puesta ya se puede leer hidrogel_*
+protegerPagina().then(refrescar);
