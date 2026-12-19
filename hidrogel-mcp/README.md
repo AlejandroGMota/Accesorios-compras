@@ -19,6 +19,20 @@ Chat de Claude ──(MCP)──▶ hidrogel.alejandrogmota.com ──▶ nginx 
 | `registrar_pedido_kasr` | Guarda un pedido a KASR en `hidrogel_pedidos`, en camino |
 | `llego_pedido_kasr` | Marca como llegado el pedido en camino más reciente (o el de un id), con la fecha de llegada |
 | `registrar_compra` | Guarda una compra de Blue Ray o Tablet 13" (no son de KASR) en `hidrogel_compras` |
+| `lista_locales` | Los locales activos de la lista de accesorios, con su id (colección `locales`) |
+| `lista_ver` | Lo pendiente (sin palomear) de un local o de todos, por categoría y con piezas; Fundas agrupadas por marca como en la app y, en el Tianguis, con subtotales. Cada renglón trae su id |
+| `lista_agregar` | Anota un renglón como «Agregar» en la app: `items` y su registro pendiente en `micas_compras`, `fundas_compras` o `compras`, en un solo lote. En Fundas recibe colores y tipos con sus piezas y deduce la marca; si el mismo modelo ya está pendiente en ese local, suma a ese renglón |
+| `lista_comprado` | Palomea un renglón (✓) o registra una compra parcial («compré menos»): por número, o en Fundas por piezas de cada color y tipo. Lo que falta sigue pendiente |
+
+Las `lista_*` no borran nada (ni renglones ni historial) y no tocan precios de proveedor ni locales.
+
+### Lista de accesorios
+
+- La lógica pura está en [`src/lista.js`](src/lista.js) y las herramientas en [`src/lista-herramientas.js`](src/lista-herramientas.js). Escriben los **mismos documentos** que `lista-core.js` (mismos campos; ver la prueba de paridad en `tests/lista-mcp.test.js`).
+- El conector entra con cuenta de servicio y **se salta las reglas**, así que valida él mismo lo que validan las reglas v6 de `firestore.rules` para `items` y los registros: campos permitidos, tipos y tamaños (texto de 120/60/40, listas de 500), y en un cambio solo los campos que la app cambia.
+- El reconocimiento de modelos y marcas es una copia de `modelos.js`, porque el contenedor solo lleva `hidrogel-mcp/src` y `analytics/hidrogel-core.js`. La prueba compara las dos copias con todo `analytics/aliases.csv`: si cambias una regla en `modelos.js`, cámbiala también en `src/lista.js`.
+- `aliases.csv` se lee del sitio publicado (`accesories.alejandrogmota.com/analytics/aliases.csv`, una hora en memoria); si no carga, se usa el nombre tal cual, como en la app. Los precios de micas e hidrogel salen de `config/precios`, con los de base si no existe.
+- En Fundas una entrada por pieza, con repetidos (`['Negro','Negro','Rojo']`), igual que el PR #9 de la app.
 
 Reglas de reposición (en [`analytics/hidrogel-core.js`](../analytics/hidrogel-core.js), compartido con la pestaña):
 
