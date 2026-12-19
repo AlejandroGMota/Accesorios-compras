@@ -65,3 +65,35 @@ function modeloCanonico(nombre, aliasMap, { conAlias = true } = {}) {
     if (conAlias && aliasMap?.has(clave)) return aliasMap.get(clave);
     return modeloPorPatron(clave) ?? clave;
 }
+
+// ¿El renglón nuevo es EXACTAMENTE el que ya estaba? Entonces Reescribir y
+// Sumar dan lo mismo y no hay nada que preguntar (lista-core.js avisa «Ya está
+// agregado exactamente así»). Se compara:
+//   - nombre: sin distinguir mayúsculas, acentos ni espacios de más
+//     («60 Fusion » = «60 fusion»), pero escrito igual: «ip 15» ≠ «iPhone 15»
+//   - categoría, tipo, cantidad y piezas (micas de local)
+//   - variantes (colores y tipos de funda): como conjunto, sin importar el
+//     orden ni las mayúsculas
+//   - precio: solo con `conPrecio`, porque el local no lo ve ni lo captura
+// Cualquier diferencia da false y se pregunta como siempre.
+function renglonesIdenticos(viejo, nuevo, { conPrecio = true } = {}) {
+    const texto = s => String(s ?? '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/\s+/g, ' ').trim();
+    const numero = n => Number(n) || 0;
+    const variantes = p => [...new Set([...(p.colors ?? []), ...(p.fundaTypes ?? [])].map(texto))]
+        .sort().join('|');
+
+    return texto(viejo.name) === texto(nuevo.name)
+        && viejo.category === nuevo.category
+        && (viejo.type ?? '') === (nuevo.type ?? '')
+        && numero(viejo.quantity) === numero(nuevo.quantity)
+        && numero(viejo.piezas) === numero(nuevo.piezas)
+        && variantes(viejo) === variantes(nuevo)
+        && (!conPrecio || numero(viejo.price) === numero(nuevo.price));
+}
+
+// Para las pruebas con node (tests/); en el navegador no hace nada
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { claveNombre, modeloCanonico, parsearAliases, renglonesIdenticos };
+}

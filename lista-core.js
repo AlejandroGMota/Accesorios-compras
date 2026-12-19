@@ -627,6 +627,7 @@ async function onAgregarProducto() {
         if (accion === 'reemplazar') reemplazarRenglon(repetido, product);
         if (accion === 'sumar')      reemplazarRenglon(repetido, sumarRenglones(repetido, product));
         if (accion === 'ambas')      await guardarNuevo(product);
+        // 'igual': ya estaba exactamente así; no se guarda nada y se limpia el formulario
     } else {
         await guardarNuevo(product);
     }
@@ -777,11 +778,31 @@ async function confirmarBorrado({ titulo, detalle, boton }) {
     return r === 'borrar';
 }
 
-// Resuelve con 'reemplazar', 'sumar', 'ambas' o 'cancelar'
+// Resuelve con 'reemplazar', 'sumar', 'ambas', 'cancelar' o 'igual'
 async function preguntarRepetido(viejo, nuevo) {
     const anotado = viejo.creado
         ? new Date(viejo.creado).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })
         : '';
+
+    // Si ya estaba anotado exactamente igual (renglonesIdenticos, en modelos.js)
+    // y Sumar tampoco cambiaría nada, Reescribir y Sumar terminan en lo mismo:
+    // solo se avisa. Eso pasa en Fundas, donde Sumar junta casillas; en Micas y
+    // lo demás Sumar suma cantidades (2 + 2 = 4) y se pregunta como siempre.
+    if (renglonesIdenticos(viejo, nuevo, { conPrecio: CON_PRECIOS })
+        && renglonesIdenticos(viejo, sumarRenglones(viejo, nuevo), { conPrecio: CON_PRECIOS })) {
+        await abrirDialogo(`
+            <form method="dialog">
+                <p class="dialogo-etiqueta">Ya está en la lista</p>
+                <h3>${escapeHtml(etiquetaTipo(viejo))} · ${escapeHtml(viejo.name)}</h3>
+                <p class="dialogo-detalle">Ya está agregado exactamente así: ${escapeHtml(detalleRenglon(viejo))}</p>
+                ${anotado ? `<p class="dialogo-nota">Anotado el ${escapeHtml(anotado)}</p>` : ''}
+                <div class="dialogo-acciones en-fila">
+                    <button value="igual" class="btn-primary" autofocus>Cerrar</button>
+                </div>
+            </form>`);
+        return 'igual';
+    }
+
     const suma = sumarRenglones(viejo, nuevo);
     const r = await abrirDialogo(`
         <form method="dialog">
