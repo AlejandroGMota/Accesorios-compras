@@ -66,6 +66,42 @@ function modeloCanonico(nombre, aliasMap, { conAlias = true } = {}) {
     return modeloPorPatron(clave) ?? clave;
 }
 
+// ========== Marca de una funda ==========
+// Orden en que salen las pastillas y los grupos de la lista de Fundas. Para
+// cambiar el orden basta mover un nombre aquí. «Otra» es para lo que no entra
+// en ninguna; lo que no se reconoce ni se elige se agrupa en «Sin marca».
+const MARCAS = ['Samsung', 'iPhone', 'Xiaomi', 'Motorola', 'OPPO', 'Honor', 'Huawei', 'Otra'];
+
+// Reglas sobre claveNombre(), en este orden (la primera que coincide gana).
+// Sigue la convención de captura de arriba: «a58» a secas es Samsung; una OPPO
+// se anota «oppo a58» / «op a58», o se cambia la pastilla al anotarla.
+const REGLAS_MARCA = [
+    ['Samsung',  /^(samsung|galaxy)\b|^[as] ?\d{1,2}s?\b|^m ?\d{2}\b|^z ?(flip|fold)/],
+    ['iPhone',   /^(iphone|ip)\b|^(1\d|[4-9])( ?(pro max|pro|plus|mini|e))?$|^(1\d|[4-9]) ?(\+|\/)|^(x|xr|xs|xs ?max|se)(\/|$)/],
+    ['Xiaomi',   /^(xiaomi|redmi|poco|mi)\b|^note ?\d|^\d{1,2} ?[ct]\b/],
+    ['Motorola', /^(motorola|moto|edge|razr)\b|^[eg] ?\d{1,3}[a-z]*\b|\bfusion\b/],
+    ['OPPO',     /^(oppo|reno)\b/],
+    ['Honor',    /^(honor|magic)\b|^x ?\d{1,2}[a-z]?( ?(pro|lite))?$|^\d{2,3}( ?(pro|lite))?$/],
+    ['Huawei',   /^(huawei|nova|mate)\b|^y ?\d{1,2}[a-z]?\b|^p ?\d{2}\b/],
+];
+
+// La marca que se deduce del nombre escrito, o null si no se reconoce.
+// Nunca devuelve «Otra»: esa solo se elige a mano.
+function marcaDe(nombre) {
+    // Sin acentos: «60 fusión» es la misma Motorola que «60 fusion»
+    const clave = claveNombre(nombre).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!clave) return null;
+    for (const [marca, re] of REGLAS_MARCA) if (re.test(clave)) return marca;
+    return null;
+}
+
+// La marca de un renglón de Fundas: la guardada y, si es un renglón de antes
+// de que existiera el campo, la que se deduce de su nombre. '' si ninguna.
+function marcaEfectiva(p) {
+    if (p?.category !== 'Fundas') return '';
+    return p.marca || marcaDe(p.name) || '';
+}
+
 // ¿El renglón nuevo es EXACTAMENTE el que ya estaba? Entonces Reescribir y
 // Sumar dan lo mismo y no hay nada que preguntar (lista-core.js avisa «Ya está
 // agregado exactamente así»). Se compara:
@@ -75,6 +111,7 @@ function modeloCanonico(nombre, aliasMap, { conAlias = true } = {}) {
 //   - variantes (colores y tipos de funda): como conjunto, sin importar el
 //     orden ni las mayúsculas
 //   - precio: solo con `conPrecio`, porque el local no lo ve ni lo captura
+//   - marca (Fundas): la guardada o, en renglones viejos, la deducida
 // Cualquier diferencia da false y se pregunta como siempre.
 function renglonesIdenticos(viejo, nuevo, { conPrecio = true } = {}) {
     const texto = s => String(s ?? '')
@@ -90,10 +127,14 @@ function renglonesIdenticos(viejo, nuevo, { conPrecio = true } = {}) {
         && numero(viejo.quantity) === numero(nuevo.quantity)
         && numero(viejo.piezas) === numero(nuevo.piezas)
         && variantes(viejo) === variantes(nuevo)
+        && marcaEfectiva(viejo) === marcaEfectiva(nuevo)
         && (!conPrecio || numero(viejo.price) === numero(nuevo.price));
 }
 
 // Para las pruebas con node (tests/); en el navegador no hace nada
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { claveNombre, modeloCanonico, parsearAliases, renglonesIdenticos };
+    module.exports = {
+        claveNombre, modeloCanonico, parsearAliases, renglonesIdenticos,
+        MARCAS, marcaDe, marcaEfectiva,
+    };
 }

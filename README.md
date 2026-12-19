@@ -153,6 +153,15 @@ Opciones disponibles:
 - **Colores:** Rojo, Azul, Menta, Lila, Negro, Rosa
 - **Tipos:** Magsafe, Transparente, 3 piezas, Diseño, Uso rudo
 
+#### Marca de las fundas
+Al elegir «Fundas» aparece el grupo **Marca** con una pastilla por marca (Samsung, iPhone, Xiaomi, Motorola, OPPO, Honor, Huawei, Otra). Al escribir el nombre se marca sola la que deduce `marcaDe()` en `modelos.js` («60 fusion» → Motorola, «x9d» → Honor, «13 c» → Xiaomi); si no es, se toca otra y ya no se mueve sola hasta limpiar el formulario. «a58» a secas es Samsung, como en la convención de captura; una OPPO se anota «oppo a58» o se cambia la pastilla.
+
+- Se guarda `marca` en el renglón de `items` y en su registro de `fundas_compras`. Sin marca elegida ni reconocida no se guarda el campo.
+- La lista de Fundas sale agrupada por marca, en el orden de `MARCAS` (`modelos.js`; para cambiarlo basta mover un nombre), con las piezas que faltan por comprar en cada grupo. Dentro de cada marca, por nombre («a16» antes que «a27»). Lo que no se reconoce va en **Sin marca**, al final.
+- Los renglones anotados antes no se migran: toman al pintar la marca que se deduce de su nombre (`marcaEfectiva`).
+- Para los repetidos, una «a58» Samsung y una OPPO son renglones distintos.
+- Pruebas: `tests/marcas.test.js` (`node --test tests/*.test.js`). La lista global (`global.html`) no agrupa por marca.
+
 ### 4. **Fundas Nuevas**
 Prioridades:
 - Muy nuevo
