@@ -795,6 +795,28 @@ select:focus {
 #tabla-ranking td:first-child { min-width: 140px; }
 .data-table .cero { color: var(--border); }
 
+/* Analytics › Fundas: ranking por marca y por modelo */
+.subtitulo-ranking { font-size: 0.95em; margin: 18px 0 6px; }
+#f-tabla-ranking td:not(:first-child),
+#f-tabla-marcas td:not(:first-child) { white-space: nowrap; }
+#f-tabla-ranking td.celda-modelo { min-width: 160px; }
+.detalle-modelo {
+    display: block;
+    margin-top: 3px;
+    font-size: 0.82em;
+    font-style: normal;
+    color: var(--text-muted);
+}
+.btn-link.btn-ver-todos { color: var(--primary); display: inline-block; margin-top: 10px; }
+.solo-movil { display: none; }
+@media (max-width: 480px) {
+    #f-tabla-ranking th, #f-tabla-ranking td,
+    #f-tabla-marcas th, #f-tabla-marcas td { padding: 8px 6px; }
+    #f-tabla-ranking td.celda-modelo { min-width: 0; }
+    #f-tabla-ranking th:nth-child(4), #f-tabla-ranking td:nth-child(4) { display: none; }
+    .solo-movil { display: inline; }
+}
+
 /* ========== Analytics: gráficas ========== */
 .chart-container {
     max-width: 480px;
