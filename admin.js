@@ -46,17 +46,18 @@ function render() {
         const cuantos = items.filter(i => i.local === l.id).length;
         const activo  = l.activo !== false;
         return `
-        <tr data-id="${l.id}">
-            <td>${escapeHtml(l.nombre)}${l.id === TIANGUIS_ID ? ' <span class="etiqueta">tianguis</span>' : ''}</td>
-            <td>${cuantos}</td>
-            <td><a href="${ligaDe(l.id)}" target="_blank" rel="noopener">abrir</a>
-                <button class="btn-mini" data-accion="copiar">copiar liga</button></td>
-            <td>${activo ? 'Activo' : 'Inactivo'}</td>
-            <td class="acciones">
+        <tr data-id="${l.id}" class="${activo ? '' : 'fila-inactiva'}">
+            <td class="celda-titulo"><span class="nombre-local">${escapeHtml(nombreLocalVisible(l.nombre))}</span>${l.id === TIANGUIS_ID ? ' <span class="etiqueta">tianguis</span>' : ''}</td>
+            <td data-label="Productos">${cuantos}</td>
+            <td data-label="Liga"><span class="liga-acciones">
+                <a href="${ligaDe(l.id)}" target="_blank" rel="noopener">abrir</a>
+                <button class="btn-mini" data-accion="copiar">copiar liga</button></span></td>
+            <td data-label="Estado"><span class="estado-local ${activo ? 'activo' : 'inactivo'}">${activo ? 'Activo' : 'Inactivo'}</span></td>
+            <td class="celda-acciones"><div class="acciones">
                 <button class="btn-mini" data-accion="renombrar">Renombrar</button>
                 <button class="btn-mini" data-accion="activar">${activo ? 'Desactivar' : 'Activar'}</button>
                 ${l.id === TIANGUIS_ID ? '' : `<button class="btn-mini peligro" data-accion="borrar" ${cuantos ? 'disabled title="Su lista no está vacía"' : ''}>Borrar</button>`}
-            </td>
+            </div></td>
         </tr>`;
     }).join('');
 }
@@ -99,7 +100,7 @@ document.getElementById('tbodyAdmin').addEventListener('click', async ev => {
             showToast('Vacía su lista antes de borrar el local.', 'error');
             return;
         }
-        if (!confirm(`¿Borrar el local "${local.nombre}"? Su liga dejará de funcionar.`)) return;
+        if (!confirm(`¿Borrar el local "${nombreLocalVisible(local.nombre)}"? Su liga dejará de funcionar.`)) return;
         await LOCALES_REF.doc(id).delete();
         showToast('Local borrado', 'error');
     }

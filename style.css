@@ -1318,3 +1318,63 @@ select:focus {
 /* Header que se esconde al bajar (ver ocultarHeaderAlBajar en lista-core.js) */
 header { transition: transform 0.25s ease; }
 header.header-oculto { transform: translateY(-100%); }
+
+/* ========== Tablas de admin y lista global ========== */
+/* Las acciones van en un <div> dentro de la celda: un <td> con display:flex
+   deja de ser celda y descuadra el renglón */
+.celda-acciones .acciones { margin: 0; }
+.liga-acciones { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nombre-local { font-weight: 600; }
+.celda-titulo .etiqueta { margin-left: 6px; }
+.estado-local.inactivo { color: var(--text-muted); }
+.data-table tr.fila-inactiva td.celda-titulo .nombre-local { color: var(--text-muted); }
+
+/* En el celular cada renglón es una tarjeta: el nombre arriba, cada dato con
+   su etiqueta a la izquierda y los botones abajo, a lo ancho. A 360 px una
+   tabla de 5 o 6 columnas no cabe sin desplazarse de lado */
+@media (max-width: 560px) {
+    .table-wrapper:has(.tabla-tarjetas) { overflow-x: visible; }
+    .tabla-tarjetas thead {
+        position: absolute; width: 1px; height: 1px;
+        overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    .tabla-tarjetas, .tabla-tarjetas tbody, .tabla-tarjetas tr, .tabla-tarjetas td {
+        display: block; width: 100%;
+    }
+    .tabla-tarjetas tr {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 4px 12px 10px;
+        margin-bottom: 10px;
+        background: var(--surface);
+    }
+    .tabla-tarjetas tbody tr:hover td { background: none; }
+    .tabla-tarjetas tbody tr:last-child td { border-bottom: 1px solid var(--border); }
+    .tabla-tarjetas td {
+        display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--border);
+        text-align: right;
+    }
+    .tabla-tarjetas td[data-label]::before {
+        content: attr(data-label);
+        flex-shrink: 0;
+        text-align: left;
+        font-size: 0.75em; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.5px;
+        color: var(--text-muted);
+    }
+    .tabla-tarjetas td.celda-titulo {
+        display: block; text-align: left;
+        font-size: 1.05em; padding: 10px 0 8px;
+    }
+    .tabla-tarjetas td.celda-acciones,
+    .tabla-tarjetas tbody tr:last-child td.celda-acciones { border-bottom: none; padding-bottom: 0; white-space: normal; }
+    .tabla-tarjetas td.celda-acciones .acciones,
+    .tabla-tarjetas td.celda-acciones { justify-content: stretch; }
+    .tabla-tarjetas td.celda-acciones .acciones { display: flex; width: 100%; gap: 8px; }
+    .tabla-tarjetas td.celda-acciones .btn-mini { flex: 1; min-height: 40px; font-size: 0.85em; }
+    .tabla-tarjetas td.reparto { flex-wrap: wrap; justify-content: flex-end; }
+    .tabla-tarjetas .liga-acciones { justify-content: flex-end; flex-wrap: nowrap; }
+    .tabla-tarjetas .liga-acciones .btn-mini { flex: none; min-height: 36px; }
+}

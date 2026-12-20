@@ -31,7 +31,7 @@ function render() {
             : (suyos.length ? 'Todo comprado' : 'Lista vacía');
         return `
         <a class="local-card" href="${ligaDe(l.id)}">
-            <span class="local-nombre">${escapeHtml(l.nombre)}</span>
+            <span class="local-nombre">${escapeHtml(nombreLocalVisible(l.nombre))}</span>
             <span class="local-detalle">${detalle}</span>
         </a>`;
     }).join('');

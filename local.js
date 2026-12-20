@@ -61,9 +61,11 @@ window.addEventListener('DOMContentLoaded', async () => {
         return;
     }
 
-    document.getElementById('nombreLocal').textContent = local.nombre;
-    document.title = `${local.nombre} · Lista`;
-    hacerInstalable(id, local.nombre);
+    // Como se muestra («Santa Gertrudis»); lo guardado no cambia (nombres.js)
+    const nombre = nombreLocalVisible(local.nombre);
+    document.getElementById('nombreLocal').textContent = nombre;
+    document.title = `${nombre} · Lista`;
+    hacerInstalable(id, nombre);
 
     if (local.activo === false) {
         const aviso = document.getElementById('avisoLocal');
