@@ -396,6 +396,11 @@ que los enlaces entre páginas funcionen. `.local/` está en `.gitignore`.
 Ojo: `--build` borra y rehace `.local/`, así que si el servidor estaba corriendo
 hay que reiniciarlo.
 
+Pruebas (Node 24, sin instalar nada): `node --test tests/*.test.js`. Las mismas
+corren en cada PR con el workflow `ci/tests.yml` (va en `.github/workflows/`
+cuando Claude Code lo mueve), que además pasa `node --check` por los `.js` del
+sitio y del conector.
+
 ## Diseño y Estilos
 
 ### Paleta de Colores

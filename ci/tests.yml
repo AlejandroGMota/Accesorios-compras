@@ -1,0 +1,48 @@
+# Pruebas de la lista en cada PR y en cada push a main.
+# Va en ci/ y no en .github/workflows/: Claude Code lo mueve al revisarlo.
+# No publica nada ni usa secretos.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Las pruebas no dependen de la hora local (pasan en UTC, CDMX y Tokio);
+      # se fija para que un fallo de mañana sea reproducible igual que hoy.
+      TZ: UTC
+    steps:
+      # Fijadas por SHA (con su etiqueta al lado) para que nadie cambie lo que corre
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+
+      - name: Pruebas (node --test)
+        run: node --test tests/*.test.js
+
+      # Un error de sintaxis en un .js del sitio deja la página en blanco en
+      # los teléfonos de los locales: mejor que truene aquí
+      - name: Sintaxis de los .js del sitio y del conector (node --check)
+        run: |
+          shopt -s nullglob
+          status=0
+          for f in *.js analytics/*.js hidrogel-mcp/*.js hidrogel-mcp/src/*.js; do
+            node --check "$f" || { echo "::error file=$f::node --check falló"; status=1; }
+          done
+          exit $status
