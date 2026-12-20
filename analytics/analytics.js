@@ -616,26 +616,14 @@ async function cargarColeccionFundas(nombre) {
     }
 }
 
-// Una pieza es de un solo tipo: la rotación se calcula por tipo y una compra con
-// varios tipos marcados no se puede repartir entre ellos sin inventar cómo. Se
-// tolera `tipos[]` (los checkboxes de la lista) mientras traiga uno solo.
-function tipoDeFunda(d) {
-    if (typeof d.tipo === 'string' && d.tipo.trim()) return { tipo: d.tipo.trim(), mixto: false };
-    const tipos = (Array.isArray(d.tipos) ? d.tipos : Array.isArray(d.tipo) ? d.tipo : [])
-        .filter(t => typeof t === 'string' && t.trim());
-    if (tipos.length === 1) return { tipo: tipos[0].trim(), mixto: false };
-    return { tipo: null, mixto: tipos.length > 1 };
-}
-
-// Piezas enteras: media funda no existe, y un `cantidad` raro (texto, 0, negativo)
-// no debe entrar al emparejado como si fuera una pieza.
-function piezasDe(d) {
-    const n = Math.round(Number(d.cantidad));
-    return Number.isFinite(n) && n > 0 ? n : 0;
-}
+// tipoDeFunda, piezasDe y partesDeCompra viven en fundas-ranking.js (con pruebas)
 
 const modeloDeFunda = (d, aliasMap) =>
     modeloDe({ nombre_original: d.modelo_original, nombre: d.modelo }, aliasMap);
+
+// La marca de una compra es la que guardó la lista; en compras de antes de
+// la marca (y en las ventas, que no la guardan) se deduce del nombre escrito.
+const marcaDeFunda = d => d.marca || marcaDe(d.modelo_original || d.modelo || '') || '';
 
 function prepararComprasFundas(crudos, aliasMap) {
     const lotes = [];
@@ -645,7 +633,6 @@ function prepararComprasFundas(crudos, aliasMap) {
         // Solo lo palomeado. Si la lista todavía no escribiera `estado`, la fecha
         // de palomeo alcanza para saber que la compra se hizo de verdad.
         if (d.estado !== 'comprado' && !(d.estado === undefined && d.comprado)) { diag.pendientes++; continue; }
-        const { tipo, mixto } = tipoDeFunda(d);
         const piezas = piezasDe(d);
         const fecha  = fechaDe(d);
         if (!piezas || !fecha) { diag.invalidas++; continue; }
@@ -653,24 +640,22 @@ function prepararComprasFundas(crudos, aliasMap) {
         // Color y tipo son la MISMA dimensión: «Azul» es una variante y «Magsafe»
         // es otra, no un color y un tipo de la misma funda. Que en la pantalla
         // estén en dos grupos de casillas es un accidente de cómo quedó, no una
-        // diferencia real. Así que cada variante marcada es una funda distinta y
-        // el lote se expande en uno por variante, con una pieza cada uno.
-        const variantes = [
-            ...(Array.isArray(d.colores) ? d.colores : []),
-            ...(Array.isArray(d.tipos)   ? d.tipos   : (tipo ? [tipo] : [])),
-        ];
+        // diferencia real. Así que el lote se parte en uno por variante, con las
+        // piezas de esa variante (3 negras y 2 rojas son dos lotes, de 3 y de 2).
+        const partes = partesDeCompra(d);
         const base = {
             ...modeloDeFunda(d, aliasMap),
+            marca:     marcaDeFunda(d),
             fecha,
             local:     localDe(d),
-            invertido: (Number(d.precio) || 0) * piezas,
         };
-        if (!variantes.length) { diag.sinTipo++; lotes.push({ ...base, tipo: tipo || '(sin variante)', piezas }); continue; }
+        if (partes.every(p => p.tipo === SIN_VARIANTE)) diag.sinTipo++;
 
-        // El importe se reparte entre las variantes para que el total invertido
-        // siga cuadrando aunque el lote se haya partido
-        const porPieza = base.invertido / variantes.length;
-        variantes.forEach(v => lotes.push({ ...base, tipo: v, piezas: 1, invertido: porPieza }));
+        // El importe se reparte por pieza para que el total invertido siga
+        // cuadrando aunque el lote se haya partido
+        const invertido = (Number(d.precio) || 0) * piezas;
+        const total     = partes.reduce((s, p) => s + p.piezas, 0);
+        partes.forEach(p => lotes.push({ ...base, tipo: p.tipo, piezas: p.piezas, invertido: invertido * p.piezas / total }));
     }
     return { lotes, diag };
 }
@@ -687,7 +672,7 @@ function prepararVentasFundas(crudos, aliasMap) {
         const piezas = piezasDe(d);
         const fecha  = fechaDe(d);
         if (!piezas || !fecha) { diag.invalidas++; continue; }
-        ventas.push({ ...modeloDeFunda(d, aliasMap), tipo, piezas, fecha, local: localDe(d) });
+        ventas.push({ ...modeloDeFunda(d, aliasMap), marca: marcaDeFunda(d), tipo, piezas, fecha, local: localDe(d) });
     }
     return { ventas, diag };
 }
@@ -825,30 +810,6 @@ function calcularParado(emparejadoPorModeloTipo, hoy) {
     return filas.sort((a, b) => b.dias - a.dias || b.total - a.total);
 }
 
-function calcularRankingFundas(lotesVentana, ventasVentana) {
-    const total = ventasVentana.reduce((s, v) => s + v.piezas, 0);
-    const map   = new Map();
-    const fila  = d => {
-        if (!map.has(d.modelo)) {
-            map.set(d.modelo, { modelo: d.modelo, conAlias: d.conAlias, vendidas: 0, compradas: 0, porTipo: {}, ultima: null });
-        }
-        const f = map.get(d.modelo);
-        f.conAlias = f.conAlias || d.conAlias;
-        return f;
-    };
-
-    for (const l of lotesVentana) fila(l).compradas += l.piezas;
-    for (const v of ventasVentana) {
-        const f = fila(v);
-        f.vendidas       += v.piezas;
-        f.porTipo[v.tipo] = (f.porTipo[v.tipo] || 0) + v.piezas;
-        if (!f.ultima || v.fecha > f.ultima) f.ultima = v.fecha;
-    }
-
-    const filas = [...map.values()].map(f => ({ ...f, pct: total ? f.vendidas / total * 100 : 0 }));
-    return { filas, total, conPocoDato: filas.filter(f => f.vendidas && f.vendidas < PISO_MODELO).length };
-}
-
 function calcularFundas(lotes, ventas, desde, hoy) {
     const enVentana = f => !desde || f >= desde;
     const tipos     = ordenarTipos(new Set([...lotes, ...ventas].map(d => d.tipo)));
@@ -858,7 +819,7 @@ function calcularFundas(lotes, ventas, desde, hoy) {
         ventasVentana: ventas.filter(v => enVentana(v.fecha)),
         rotacion: calcularRotacion(emparejarVentasConCompras(lotes, ventas, d => d.tipo), tipos, desde),
         parado:   calcularParado(emparejarVentasConCompras(lotes, ventas, d => `${d.modelo}||${d.tipo}`), hoy),
-        ranking:  calcularRankingFundas(lotes.filter(l => enVentana(l.fecha)), ventas.filter(v => enVentana(v.fecha))),
+        ranking:  rankingFundas(lotes.filter(l => enVentana(l.fecha)), ventas.filter(v => enVentana(v.fecha))),
         tendenciaModelos: calcularTendenciaModelos(ventas, desde, hoy),
     };
 }
@@ -965,7 +926,7 @@ function renderResumenFundas(vista, diag, etiquetaPeriodo) {
     const vendidas  = vista.ventasVentana.reduce((s, v) => s + v.piezas, 0);
     const compradas = vista.lotesVentana.reduce((s, l) => s + l.piezas, 0);
     const invertido = vista.lotesVentana.reduce((s, l) => s + l.invertido, 0);
-    const mejor     = [...vista.ranking.filas].sort((a, b) => b.vendidas - a.vendidas)[0];
+    const mejor     = [...vista.ranking.modelos].sort((a, b) => b.vendidas - a.vendidas)[0];
     const rapido    = vista.rotacion.masRapido;
     const sinRespaldo = vista.rotacion.sinRespaldo;
 
@@ -1001,49 +962,69 @@ function renderResumenFundas(vista, diag, etiquetaPeriodo) {
         : '';
 }
 
-// B · Ranking de modelos
-let fundasRanking = [];
-let fSortCol      = 'vendidas';
+// B · Marcas y modelos que más se compran y venden
+let fundasRanking = { conVentas: false, modelos: [] };
+let fSortCol      = null;   // null: el orden del cálculo (vendidas si hay, si no compradas)
 let fSortDir      = -1;
+let fVerTodos     = false;
 
-const F_COLUMNAS = [
-    { col: 'modelo',    titulo: 'Modelo' },
-    { col: 'vendidas',  titulo: 'Vendidas' },
-    { col: 'compradas', titulo: 'Compradas' },
-    { col: 'pct',       titulo: '% vendido' },
-    { col: 'ultima',    titulo: 'Última venta' },
-];
+const columnasRankingFundas = conVentas => conVentas
+    ? [{ col: 'modelo', titulo: 'Modelo' }, { col: 'vendidas', titulo: 'Vendidas' },
+       { col: 'compradas', titulo: 'Compradas' }, { col: 'ultima', titulo: 'Última venta' }]
+    : [{ col: 'modelo', titulo: 'Modelo' }, { col: 'compradas', titulo: 'Compradas' }];
+
+const numOCero = n => n ? fmtNum(n) : '<span class="cero">–</span>';
 
 function renderRankingFundas(vista) {
-    fundasRanking = vista.ranking.filas;
+    const r = vista.ranking;
+    fundasRanking = r;
     const contenedor = document.getElementById('f-ranking-contenido');
 
-    if (!vista.ventas.length) {
-        contenedor.innerHTML = `<p class="muted">Todavía no hay ventas registradas${
-            vista.lotes.length ? `, pero ya hay ${pzs(vista.lotes.reduce((s, l) => s + l.piezas, 0))} compradas. Registra las ventas y este ranking se llena solo.` : '.'}</p>`;
-        return;
-    }
-    if (!fundasRanking.some(f => f.vendidas)) {
-        contenedor.innerHTML = '<p class="muted">Ninguna venta cae en el periodo elegido. Prueba con un periodo más amplio.</p>';
+    if (!r.modelos.length) {
+        contenedor.innerHTML = `<p class="muted">${vista.lotes.length || vista.ventas.length
+            ? 'Ninguna compra ni venta cae en el periodo elegido. Prueba con un periodo más amplio.'
+            : 'Todavía no hay compras ni ventas de fundas registradas.'}</p>`;
         return;
     }
 
+    const columnas = columnasRankingFundas(r.conVentas);
     contenedor.innerHTML = `
+        <p class="chart-note">${r.conVentas
+            ? `Ordenado por piezas vendidas en el periodo (${pzs(r.totalVendidas)}). «Compradas» va al lado para comparar lo que surtiste contra lo que se vendió.`
+            : `Todavía no hay ventas en el periodo, así que va por piezas compradas (${pzs(r.totalCompradas)}). En cuanto registres ventas se ordena por vendidas.`}</p>
+        <h3 class="subtitulo-ranking">Por marca</h3>
+        <div class="table-wrapper">
+            <table class="data-table" id="f-tabla-marcas">
+                <thead><tr>
+                    <th>Marca</th>${r.conVentas ? '<th>Vendidas</th>' : ''}<th>Compradas</th><th>Modelos</th>
+                </tr></thead>
+                <tbody>
+                    ${r.marcas.map(m => `
+                        <tr>
+                            <td>${escapeHtml(m.marca)}</td>
+                            ${r.conVentas ? `<td><strong>${numOCero(m.vendidas)}</strong></td>` : ''}
+                            <td>${r.conVentas ? numOCero(m.compradas) : `<strong>${numOCero(m.compradas)}</strong>`}</td>
+                            <td>${fmtNum(m.modelos)}</td>
+                        </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>
+        <h3 class="subtitulo-ranking">Por modelo</h3>
         <div class="table-wrapper">
             <table class="data-table" id="f-tabla-ranking">
-                <thead>
-                    <tr>
-                        ${F_COLUMNAS.map(c => `<th class="sortable" data-col="${c.col}">${c.titulo} ↕</th>`).join('')}
-                        <th>Tipos vendidos</th>
-                    </tr>
-                </thead>
+                <thead><tr>
+                    ${columnas.map(c => `<th class="sortable" data-col="${c.col}">${c.titulo} ↕</th>`).join('')}
+                </tr></thead>
                 <tbody></tbody>
             </table>
         </div>
+        <div id="f-ranking-mas"></div>
         <p class="chart-note">
-            ${vista.ranking.conPocoDato
-                ? `Con * los modelos de menos de ${PISO_MODELO} unidades vendidas: son el primer dato que llegó, no una tendencia. `
-                : ''}«Compradas» cuenta solo lo comprado dentro del periodo, así que un modelo puede tener ventas y 0 compras si lo surtiste antes.
+            Debajo de cada modelo, las variantes que más compras${r.conVentas ? ' y las que más se venden' : ''}.
+            ${r.conVentas && r.modelos.some(f => f.vendidas && f.vendidas < PISO_MODELO)
+                ? `Con * los modelos de menos de ${PISO_MODELO} unidades vendidas: son el primer dato que llegó, no una tendencia.`
+                : ''}
+            ${r.conVentas ? '«Compradas» cuenta solo lo comprado dentro del periodo, así que un modelo puede tener ventas y 0 compras si lo surtiste antes.' : ''}
         </p>`;
     ordenarRankingFundas();
 }
@@ -1051,29 +1032,43 @@ function renderRankingFundas(vista) {
 function ordenarRankingFundas() {
     const tbody = document.querySelector('#f-tabla-ranking tbody');
     if (!tbody) return;
+    const { conVentas } = fundasRanking;
 
     const valor = (f, col) => col === 'ultima' ? (f.ultima ? f.ultima.getTime() : 0) : f[col];
-    const filas = [...fundasRanking].sort((a, b) => {
-        const cmp = fSortCol === 'modelo'
-            ? a.modelo.localeCompare(b.modelo, 'es')
-            : valor(a, fSortCol) - valor(b, fSortCol);
-        return cmp * fSortDir;
-    });
+    const todas = !fSortCol || !columnasRankingFundas(conVentas).some(c => c.col === fSortCol)
+        ? fundasRanking.modelos
+        : [...fundasRanking.modelos].sort((a, b) => {
+            const cmp = fSortCol === 'modelo'
+                ? a.modelo.localeCompare(b.modelo, 'es')
+                : valor(a, fSortCol) - valor(b, fSortCol);
+            return cmp * fSortDir;
+        });
+    const filas = fVerTodos ? todas : todas.slice(0, MAX_FILAS_FUNDA);
 
-    const desglose = porTipo => Object.entries(porTipo)
-        .sort((a, b) => b[1] - a[1])
-        .map(([t, n]) => `${escapeHtml(t)} ${fmtNum(n)}`)
-        .join(' · ') || '<span class="cero">–</span>';
+    const detalle = f => [
+        escapeHtml(f.marca),
+        f.variantesCompradas.length ? `Compras: ${escapeHtml(textoTop(f.variantesCompradas))}` : '',
+        conVentas && f.variantesVendidas.length ? `Vendes: ${escapeHtml(textoTop(f.variantesVendidas))}` : '',
+    ].filter(Boolean).join(' · ')
+        // En el celular no cabe la columna «Última venta»: va aquí
+        + (conVentas && f.ultima ? `<span class="solo-movil"> · última venta ${fmtDia(f.ultima)}</span>` : '');
 
     tbody.innerHTML = filas.map(f => `
         <tr>
-            <td${f.conAlias ? '' : ' class="sin-alias"'}>${escapeHtml(f.modelo)}${f.vendidas && f.vendidas < PISO_MODELO ? ' *' : ''}</td>
-            <td><strong>${f.vendidas ? fmtNum(f.vendidas) : '<span class="cero">–</span>'}</strong></td>
-            <td>${f.compradas ? fmtNum(f.compradas) : '<span class="cero">–</span>'}</td>
-            <td>${f.pct.toFixed(1)}%</td>
-            <td>${f.ultima ? fmtDia(f.ultima) : '<span class="cero">–</span>'}</td>
-            <td>${desglose(f.porTipo)}</td>
+            <td class="celda-modelo${f.conAlias ? '' : ' sin-alias'}">
+                ${escapeHtml(f.modelo)}${conVentas && f.vendidas && f.vendidas < PISO_MODELO ? ' *' : ''}
+                <span class="detalle-modelo">${detalle(f)}</span>
+            </td>
+            ${conVentas ? `<td><strong>${numOCero(f.vendidas)}</strong></td>` : ''}
+            <td>${conVentas ? numOCero(f.compradas) : `<strong>${numOCero(f.compradas)}</strong>`}</td>
+            ${conVentas ? `<td>${f.ultima ? fmtDia(f.ultima) : '<span class="cero">–</span>'}</td>` : ''}
         </tr>`).join('');
+
+    const mas = document.getElementById('f-ranking-mas');
+    mas.innerHTML = todas.length > MAX_FILAS_FUNDA
+        ? `<button type="button" class="btn-link btn-ver-todos" data-accion="ver-todos-fundas">${
+            fVerTodos ? `Ver solo los ${MAX_FILAS_FUNDA} primeros` : `Ver los ${fmtNum(todas.length)} modelos`}</button>`
+        : '';
 }
 
 // C · Rotación por tipo
@@ -1388,6 +1383,11 @@ async function initFundas(aliasMap, locales) {
     // Un solo listener para ordenar: volver a colgarlo en cada pintada acabaría
     // invirtiendo el orden varias veces por clic.
     document.getElementById('f-ranking-contenido').addEventListener('click', e => {
+        if (e.target.closest('[data-accion="ver-todos-fundas"]')) {
+            fVerTodos = !fVerTodos;
+            ordenarRankingFundas();
+            return;
+        }
         const th = e.target.closest('th.sortable');
         if (!th) return;
         const col = th.dataset.col;
