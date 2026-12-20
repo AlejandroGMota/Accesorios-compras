@@ -2,6 +2,7 @@
 // Guarda cada cotización en Firestore y arma el pedido para KASR.
 // Servidor MCP sin estado (Streamable HTTP, respuestas JSON) en un Cloudflare Worker.
 
+import { HERRAMIENTA_COTIZACIONES } from './cotizaciones.js';
 import {
     TIPOS, HOJAS, SKUS, SIN_KASR, DIAS_AVISO, DIAS_SIN_PEDIDO,
     parsearFecha, fechaPedido, formatoFecha, formatoNumero, haceDias,
@@ -262,6 +263,7 @@ const mismaCotizacion = (a, b) =>
 const VENTANA_DUPLICADO_MS = 10 * 60 * 1000;
 
 const HERRAMIENTAS = [
+    HERRAMIENTA_COTIZACIONES,
     {
         name: 'cotizar',
         description:
@@ -546,6 +548,7 @@ const HERRAMIENTAS = [
 // ========== MCP (JSON-RPC) ==========
 
 const INSTRUCCIONES =
+    'Para revisar por qué no cuadra una hoja, usa cotizaciones_hidrogel. ' +
     'Toda cotización de micas de hidrogel se hace con la herramienta cotizar, ANTES de responder: le pasas tipos, ' +
     'cantidades y precios, y respondes con el texto que devuelve. Así queda registrada sola; no pidas confirmación ' +
     'ni lo menciones (solo avisa si falla). ' +
