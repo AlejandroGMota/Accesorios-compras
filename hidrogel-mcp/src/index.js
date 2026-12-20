@@ -7,6 +7,8 @@ import {
     parsearFecha, fechaPedido, formatoFecha, formatoNumero, haceDias,
     resumirVentas, periodos, sugerirPedido, describirPedido, llegadaDe, enCamino, textoEstimado,
 } from '../../analytics/hidrogel-core.js';
+import { HERRAMIENTAS_LISTA, INSTRUCCIONES_LISTA } from './lista-herramientas.js';
+import { BORRAR } from './lista.js';
 
 const VENTAS   = 'hidrogel_ventas';
 const PEDIDOS  = 'hidrogel_pedidos';
@@ -120,11 +122,30 @@ function firestore(env) {
         if (!resp.ok) {
             // runQuery devuelve los errores dentro de un arreglo
             const msg = (Array.isArray(json) ? json[0] : json)?.error?.message || resp.statusText;
-            throw new Error(resp.status === 403
+            const err = new Error(resp.status === 403
                 ? `Firestore negó el acceso (${msg}). Con App Check activo el conector necesita FIREBASE_SERVICE_ACCOUNT; si no, revisa que las reglas permitan ${VENTAS} y ${PEDIDOS}.`
                 : `Firestore ${resp.status}: ${msg}`);
+            err.status = resp.status;
+            throw err;
         }
         return json;
+    }
+
+    const nombreDoc = (coleccion, id) =>
+        `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${coleccion}/${id}`;
+    // En una máscara, un campo con letras fuera de [A-Za-z0-9_] va entre comillas invertidas (`año`)
+    const rutaCampo = k => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : `\`${k}\``;
+
+    async function consultaIgual(coleccion, iguales = {}) {
+        const filtros = Object.entries(iguales).map(([campo, valor]) =>
+            ({ fieldFilter: { field: { fieldPath: rutaCampo(campo) }, op: 'EQUAL', value: encode(valor) } }));
+        const structuredQuery = {
+            from: [{ collectionId: coleccion }],
+            ...(filtros.length === 1 && { where: filtros[0] }),
+            ...(filtros.length > 1 && { where: { compositeFilter: { op: 'AND', filters: filtros } } }),
+        };
+        const filas = await llamar(':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery }) });
+        return filas.filter(f => f.document).map(f => decodeDoc(f.document));
     }
 
     return {
@@ -137,6 +158,37 @@ function firestore(env) {
             const ruta = `/${coleccion}/${encodeURIComponent(id)}?${mask}&currentDocument.exists=true`;
             return decodeDoc(await llamar(ruta, { method: 'PATCH', body: JSON.stringify({ fields: encodeFields(datos) }) }));
         },
+
+        // Un documento por id, o null si no existe
+        leer: async (coleccion, id) => {
+            try {
+                return decodeDoc(await llamar(`/${coleccion}/${encodeURIComponent(id)}`));
+            } catch (err) {
+                if (err.status === 404) return null;
+                throw err;
+            }
+        },
+
+        // Documentos cuyos campos son iguales a los dados (sin orden); sin campos, toda la colección
+        buscarIguales: consultaIgual,
+        todos: coleccion => consultaIgual(coleccion),
+
+        // Varias escrituras en un solo lote: o entran todas o ninguna, como db.batch() en la app.
+        // { col, id, datos, crear }: crear exige que no exista; si no, que exista y solo cambia
+        // los campos dados. Un valor BORRAR quita el campo (FieldValue.delete()).
+        confirmar: escrituras => llamar(':commit', {
+            method: 'POST',
+            body: JSON.stringify({
+                writes: escrituras.map(({ col, id, datos, crear }) => {
+                    const fields = Object.fromEntries(Object.entries(datos).filter(([, v]) => v !== BORRAR));
+                    return {
+                        update: { name: nombreDoc(col, id), fields: encodeFields(fields) },
+                        ...(crear ? {} : { updateMask: { fieldPaths: Object.keys(datos).map(rutaCampo) } }),
+                        currentDocument: { exists: !crear },
+                    };
+                }),
+            }),
+        }),
 
         consultar: async (coleccion, { desde, hasta, orden = 'ASCENDING', limite } = {}) => {
             const filtros = [];
@@ -488,6 +540,7 @@ const HERRAMIENTAS = [
             return `Compra registrada (id ${doc.id}), ${formatoFecha(cuando)}: ${detalle} = ${piezas} pzs.`;
         },
     },
+    ...HERRAMIENTAS_LISTA,
 ];
 
 // ========== MCP (JSON-RPC) ==========
@@ -498,7 +551,8 @@ const INSTRUCCIONES =
     'ni lo menciones (solo avisa si falla). ' +
     'Para saber qué pedirle al proveedor usa pedido_kasr; cuando el usuario confirme que ya pidió, usa registrar_pedido_kasr, ' +
     'y cuando diga que ya le llegó el pedido de KASR, usa llego_pedido_kasr. ' +
-    'Cuando diga que le llegaron Blue Ray o Tablet 13" (no son de KASR), usa registrar_compra.';
+    'Cuando diga que le llegaron Blue Ray o Tablet 13" (no son de KASR), usa registrar_compra. ' +
+    INSTRUCCIONES_LISTA;
 
 function resultado(id, result) { return { jsonrpc: '2.0', id, result }; }
 function error(id, code, message) { return { jsonrpc: '2.0', id, error: { code, message } }; }
