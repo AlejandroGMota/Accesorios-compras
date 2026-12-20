@@ -15,7 +15,8 @@ let locales    = [];
 let todos      = [];
 const filtros  = { local: '', categoria: '', agrupar: true, ocultarCompradas: true };
 
-const nombreLocal = id => locales.find(l => l.id === id)?.nombre ?? id;
+// Como se muestra («Santa Gertrudis»); lo guardado no cambia (nombres.js)
+const nombreLocal = id => nombreLocalVisible(locales.find(l => l.id === id)?.nombre ?? id);
 const fmtDinero   = n => `$${n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ========== Filtrado ==========
@@ -99,19 +100,19 @@ function vistaAgrupada(items) {
             html += `
             <div class="card">
                 <h2>${ETIQUETAS_CATEGORIA[g.category] ?? escapeHtml(g.category)}</h2>
-                <div class="table-wrapper"><table class="data-table">
-                <thead><tr><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Reparto</th><th>Costo</th><th></th></tr></thead>
+                <div class="table-wrapper"><table class="data-table tabla-tarjetas">
+                <thead><tr><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Reparto</th><th>Costo</th><th>Acción</th></tr></thead>
                 <tbody>`;
         }
         const todasCompradas = g.items.every(i => i.comprada);
         html += `
             <tr class="${todasCompradas ? 'fila-comprada' : ''}">
-                <td>${escapeHtml(g.name)}</td>
-                <td>${escapeHtml(g.type) || '<span class="cero">—</span>'}</td>
-                <td><strong>${g.cantidad}</strong></td>
-                <td class="reparto">${reparto(g)}</td>
-                <td>${g.costo ? fmtDinero(g.costo) : '<span class="cero">—</span>'}</td>
-                <td><button class="btn-mini" data-ids="${g.items.map(i => i.id).join(',')}">
+                <td class="celda-titulo">${escapeHtml(g.name)}</td>
+                <td data-label="Tipo">${escapeHtml(g.type) || '<span class="cero">—</span>'}</td>
+                <td data-label="Cantidad"><strong>${g.cantidad}</strong></td>
+                <td data-label="Reparto" class="reparto">${reparto(g)}</td>
+                <td data-label="Costo">${g.costo ? fmtDinero(g.costo) : '<span class="cero">—</span>'}</td>
+                <td class="celda-acciones"><button class="btn-mini" data-ids="${g.items.map(i => i.id).join(',')}">
                     ${todasCompradas ? 'Desmarcar' : 'Comprado'}</button></td>
             </tr>`;
     }
@@ -132,18 +133,18 @@ function vistaPorLocal(items) {
                 .sort((a, b) => a.category.localeCompare(b.category, 'es') || a.name.localeCompare(b.name, 'es'))
                 .map(i => `
                 <tr class="${i.comprada ? 'fila-comprada' : ''}">
-                    <td>${escapeHtml(i.name)}</td>
-                    <td>${ETIQUETAS_CATEGORIA[i.category] ?? escapeHtml(i.category)}</td>
-                    <td>${escapeHtml(i.type ?? '') || '<span class="cero">—</span>'}</td>
-                    <td>${i.quantity}</td>
-                    <td><button class="btn-mini" data-id="${i.id}">
+                    <td class="celda-titulo">${escapeHtml(i.name)}</td>
+                    <td data-label="Categoría">${ETIQUETAS_CATEGORIA[i.category] ?? escapeHtml(i.category)}</td>
+                    <td data-label="Tipo">${escapeHtml(i.type ?? '') || '<span class="cero">—</span>'}</td>
+                    <td data-label="Cantidad">${i.quantity}</td>
+                    <td class="celda-acciones"><button class="btn-mini" data-id="${i.id}">
                         ${i.comprada ? 'Desmarcar' : 'Comprado'}</button></td>
                 </tr>`).join('');
             return `
             <div class="card">
                 <h2>${escapeHtml(nombreLocal(id))}</h2>
-                <div class="table-wrapper"><table class="data-table">
-                <thead><tr><th>Producto</th><th>Categoría</th><th>Tipo</th><th>Cant.</th><th></th></tr></thead>
+                <div class="table-wrapper"><table class="data-table tabla-tarjetas">
+                <thead><tr><th>Producto</th><th>Categoría</th><th>Tipo</th><th>Cant.</th><th>Acción</th></tr></thead>
                 <tbody>${filas}</tbody></table></div>
             </div>`;
         }).join('');
@@ -203,7 +204,7 @@ function llenarSelectLocales() {
     locales.filter(l => l.activo !== false).forEach(l => {
         const op = document.createElement('option');
         op.value = l.id;
-        op.textContent = l.nombre;
+        op.textContent = nombreLocalVisible(l.nombre);
         sel.appendChild(op);
     });
     sel.value = previo;
