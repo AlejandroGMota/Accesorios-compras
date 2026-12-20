@@ -63,6 +63,7 @@ Accesorios-compras/
 │   ├── hidrogel-core.js                  # Lógica compartida con hidrogel-mcp
 │   └── aliases.csv
 ├── hidrogel-mcp/                         # Conector de Claude en la VM de Oracle → ver su README
+├── respaldo/                             # Respaldo diario de Firestore (cifrado, fuera de la VM) → ver su README
 ├── index.html                            # Lista del tianguis (la de siempre)
 ├── app.js                                # Arranque de la lista del tianguis
 ├── lista-core.js                         # Lógica compartida por las listas
