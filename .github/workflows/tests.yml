@@ -1,5 +1,4 @@
 # Pruebas de la lista en cada PR y en cada push a main.
-# Va en ci/ y no en .github/workflows/: Claude Code lo mueve al revisarlo.
 # No publica nada ni usa secretos.
 name: Pruebas
 
