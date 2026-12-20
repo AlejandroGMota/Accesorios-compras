@@ -350,7 +350,8 @@ function abrirPanelParcial(card, product) {
             cerrarPanelParcial(card);
             if (!total()) return;
             // Se marcaron todas: es el camino normal del ✓
-            if (total() >= totalPiezas) { await toggleComprada(product.id); return; }
+            // (con piezas sin variante, todas las de color no son todo el renglón)
+            if (total() >= piezasFundas(product)) { await toggleComprada(product.id); return; }
             await comprarParcial(product, { colores: piezasDe('color'), tipos: piezasDe('tipo') });
         });
     } else {
@@ -405,14 +406,10 @@ async function comprarParcial(product, elegido) {
         ? compradas.colores.length + compradas.tipos.length
         : elegido;
 
-    const quedan = porVariante ? {
-        // Una entrada menos por pieza comprada: de 3 negras, comprar 1 deja 2
-        colors:     quitarPiezas(product.colors, compradas.colores),
-        fundaTypes: quitarPiezas(product.fundaTypes, compradas.tipos),
-    } : null;
-    const restante = porVariante
-        ? quedan.colors.length + quedan.fundaTypes.length
-        : product.quantity - cantidad;
+    // Una entrada menos por pieza comprada: de 3 negras, comprar 1 deja 2. Las
+    // piezas sin variante siguen pendientes (ver quedanFundas en modelos.js)
+    const quedan = porVariante ? quedanFundas(product, compradas) : null;
+    const restante = porVariante ? quedan.quantity : product.quantity - cantidad;
 
     // Los tres movimientos van en un solo lote, incluido el del renglón.
     //
@@ -590,7 +587,10 @@ function initPastillasPiezas() {
         // El toque en la pastilla cambia el checkbox; se ignora lo que quedó y
         // se suma una pieza (si estaba en 0, queda en 1)
         cb.addEventListener('change', () => ponerPiezas(cb, piezasDePastilla(cb) + 1));
+        // El navegador puede devolver la casilla marcada al regresar con «atrás»
+        // o al restaurar la pestaña; el contador empieza en 0, así que se apaga
         cb.dataset.n = '0';
+        pintarPastillaPiezas(cb);
     });
 }
 
@@ -637,25 +637,7 @@ function initFormulario() {
         hideAllOptions();
         clearAllSelections();
         setPrecio('');
-        // En los locales las micas se anotan por pieza, también la 9D y la 9H
-        const etiqueta = document.querySelector('label[for="productQuantity"]');
-        if (etiqueta) etiqueta.textContent =
-            !CON_PRECIOS && this.value === 'Micas' ? 'Cantidad (piezas)' : 'Cantidad';
-
-        const map = {
-            'Micas':         'micaOptions',
-            'Hidrogel':      'hidrogelOptions',
-            'Fundas':        ['fundaMarcas', 'fundaColors', 'fundaTypes'],
-            'Fundas nuevas': 'fundasNuevasOptions',
-            '1hora':         'unaHoraOptions',
-        };
-
-        const target = map[this.value];
-        if (!target) return;
-        (Array.isArray(target) ? target : [target])
-            .forEach(id => document.getElementById(id).style.display = 'block');
-        // Si el nombre ya estaba escrito antes de elegir «Fundas»
-        prellenarMarca();
+        mostrarOpcionesCategoria(this.value);
     });
 
     pintarPastillasMarca();
@@ -695,6 +677,36 @@ function initFormulario() {
     });
 
     hideAllOptions();
+    // Al regresar con «atrás» o restaurar la pestaña, el navegador puede dejar
+    // elegida la categoría sin que corra su `change`: se muestran sus opciones,
+    // y en fundas la cantidad vuelve a salir de las pastillas (que están en 0)
+    const categoria = document.getElementById('productCategory').value;
+    if (categoria) {
+        mostrarOpcionesCategoria(categoria);
+        if (categoria === 'Fundas') actualizarCantidadFundas();
+    }
+}
+
+function mostrarOpcionesCategoria(categoria) {
+    // En los locales las micas se anotan por pieza, también la 9D y la 9H
+    const etiqueta = document.querySelector('label[for="productQuantity"]');
+    if (etiqueta) etiqueta.textContent =
+        !CON_PRECIOS && categoria === 'Micas' ? 'Cantidad (piezas)' : 'Cantidad';
+
+    const map = {
+        'Micas':         'micaOptions',
+        'Hidrogel':      'hidrogelOptions',
+        'Fundas':        ['fundaMarcas', 'fundaColors', 'fundaTypes'],
+        'Fundas nuevas': 'fundasNuevasOptions',
+        '1hora':         'unaHoraOptions',
+    };
+
+    const target = map[categoria];
+    if (!target) return;
+    (Array.isArray(target) ? target : [target])
+        .forEach(id => document.getElementById(id).style.display = 'block');
+    // Si el nombre ya estaba escrito antes de elegir «Fundas»
+    prellenarMarca();
 }
 
 async function onAgregarProducto() {
@@ -850,11 +862,9 @@ function detalleRenglon(p) {
 // Lo que queda si se juntan los dos. En fundas cada entrada es una pieza, así
 // que se suman piezas por variante: Negro ×2 + Negro ×1 = Negro ×3.
 function sumarRenglones(viejo, nuevo) {
-    if (viejo.category === 'Fundas') {
-        const colors     = sumarPiezas(viejo.colors, nuevo.colors);
-        const fundaTypes = sumarPiezas(viejo.fundaTypes, nuevo.fundaTypes);
-        return { ...nuevo, colors, fundaTypes, quantity: colors.length + fundaTypes.length };
-    }
+    // Las piezas sin variante (cantidad escrita a mano) también se suman: ver
+    // piezasFundas en modelos.js
+    if (viejo.category === 'Fundas') return { ...nuevo, ...sumarFundas(viejo, nuevo) };
     // Micas de local: se suman las piezas y las cajas salen de ahí
     if (viejo.piezas && nuevo.piezas) {
         const piezas = viejo.piezas + nuevo.piezas;
