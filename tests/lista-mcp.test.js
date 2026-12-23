@@ -340,3 +340,106 @@ test('lista_comprado: ambigüedad y local desconocido piden más datos', async (
     const r = await herramienta('lista_comprado').ejecutar({ local: 'sta', nombre: 'a15', categoria: 'Fundas' }, db);
     assert.match(r, /Palomeado/);
 });
+
+// ---------- Precio dicho en el chat (lista_agregar precio, lista_precio) ----------
+
+test('precio: armarProducto lo usa si viene y valida el número', () => {
+    const base = { local: 'tianguis', categoria: 'Fundas', nombre: 'x5c', colores: [{ nombre: 'Negro', piezas: 8 }] };
+    assert.equal(L.armarProducto(base).price, 0);
+    assert.equal(L.armarProducto({ ...base, precio: 25 }).price, 25);
+    assert.equal(L.armarProducto({ ...base, precio: 17.555 }).price, 17.56);
+    assert.equal(L.armarProducto({ ...base, precio: 0 }).price, 0);
+    // En micas el precio dicho gana al de proveedor
+    const mica = { local: 'tianguis', categoria: 'Micas', nombre: 'a15', tipo: 'Privacidad', cantidad: 2 };
+    assert.equal(L.armarProducto(mica).price, 13);
+    assert.equal(L.armarProducto({ ...mica, precio: 15 }).price, 15);
+    for (const malo of [-1, Number.NaN, Infinity, '25', L.PRECIO_MAXIMO + 1])
+        assert.throws(() => L.armarProducto({ ...base, precio: malo }), /El precio tiene que ser un número/, String(malo));
+});
+
+test('lista_agregar con precio: subtotal real en el tianguis y el registro lleva el precio', async () => {
+    const db = firestoreFalso({ locales: LOCALES });
+    const agregar = herramienta('lista_agregar');
+    const r = await agregar.ejecutar({ local: 'tianguis', categoria: 'Fundas', nombre: 'honor x5c',
+        colores: [{ nombre: 'Negro', piezas: 5 }], tipos: [{ nombre: 'Transparente', piezas: 3 }], precio: 25 }, db);
+    assert.match(r, /Anotado en Tianguis: Fundas · «honor x5c» \(Honor\) · 8 · .* · \$25/);
+    const [, item] = [...db.cols.get('items')][0];
+    assert.equal(item.price, 25);
+    assert.equal(db.cols.get('fundas_compras').get(item.analyticsId).precio, 25);
+    const texto = await herramienta('lista_ver').ejecutar({ local: 'tianguis', categoria: 'Fundas' }, db);
+    assert.match(texto, /## Fundas · 8 piezas · subtotal \$200/);
+    assert.match(texto, /Total: \$200/);
+});
+
+test('lista_agregar al sumar: sin precio se queda el que tenía; con precio nuevo lo cambia', async () => {
+    const db = firestoreFalso({ locales: LOCALES });
+    const agregar = herramienta('lista_agregar');
+    const fundas = { local: 'tianguis', categoria: 'Fundas', nombre: 'a54' };
+    await agregar.ejecutar({ ...fundas, colores: [{ nombre: 'Negro', piezas: 2 }], precio: 30 }, db);
+    const [itemId] = [...db.cols.get('items')][0];
+    const regId = db.cols.get('items').get(itemId).analyticsId;
+
+    // Sin precio: antes de este cambio quedaba en 0
+    await agregar.ejecutar({ ...fundas, colores: [{ nombre: 'Rojo' }] }, db);
+    assert.equal(db.cols.get('items').get(itemId).quantity, 3);
+    assert.equal(db.cols.get('items').get(itemId).price, 30);
+    assert.equal(db.cols.get('fundas_compras').get(regId).precio, 30);
+
+    // Con precio: gana el nuevo, en el renglón y en el registro
+    const r = await agregar.ejecutar({ ...fundas, colores: [{ nombre: 'Rojo' }], precio: 23 }, db);
+    assert.match(r, /le sumé y quedó en 4 · Negro ×2, Rojo ×2 · \$23/);
+    assert.equal(db.cols.get('items').get(itemId).price, 23);
+    assert.equal(db.cols.get('fundas_compras').get(regId).precio, 23);
+    assert.equal(db.cols.get('items').size, 1);
+
+    // Micas sin precio dicho conservan el que ya tenían aunque cambie el de proveedor
+    const db2 = firestoreFalso({
+        locales: LOCALES,
+        items: { m: { name: 'a15', category: 'Micas', type: 'Privacidad', quantity: 1, price: 20, local: 'tianguis', comprada: null } },
+    });
+    await herramienta('lista_agregar').ejecutar({ local: 'tianguis', categoria: 'Micas', nombre: 'a15', tipo: 'Privacidad', cantidad: 2 }, db2);
+    assert.equal(db2.cols.get('items').get('m').quantity, 3);
+    assert.equal(db2.cols.get('items').get('m').price, 20);
+});
+
+test('lista_precio: cambia el renglón y su registro, no toca palomeados ni otros campos', async () => {
+    const db = firestoreFalso({ locales: LOCALES });
+    await herramienta('lista_agregar').ejecutar({ local: 'tianguis', categoria: 'Fundas', nombre: 'x5c',
+        colores: [{ nombre: 'Negro', piezas: 8 }] }, db);
+    const [itemId, antes] = [...db.cols.get('items')][0];
+    const precio = herramienta('lista_precio');
+
+    const r = await precio.ejecutar({ id: itemId, precio: 25 }, db);
+    assert.match(r, /\$0 → \$25 por unidad; 8 × \$25 = \$200/);
+    const despues = db.cols.get('items').get(itemId);
+    assert.equal(despues.price, 25);
+    assert.deepEqual(despues.colors, antes.colors);
+    assert.equal(despues.quantity, 8);
+    assert.equal(db.cols.get('fundas_compras').get(despues.analyticsId).precio, 25);
+    // Solo el precio en el lote (y el registro)
+    assert.deepEqual(Object.keys(db.lotes.at(-1)[0].datos), ['price']);
+
+    assert.match(await precio.ejecutar({ id: itemId, precio: 25 }, db), /ya tenía \$25/);
+    await assert.rejects(precio.ejecutar({ id: 'nada', precio: 5 }, db), /No existe el renglón nada/);
+    await assert.rejects(precio.ejecutar({ id: itemId, precio: -3 }, db), /El precio tiene que ser un número/);
+
+    await herramienta('lista_comprado').ejecutar({ id: itemId }, db);
+    await assert.rejects(precio.ejecutar({ id: itemId, precio: 30 }, db), /ya está palomeado/);
+    assert.equal(db.cols.get('items').get(itemId).price, 25);
+
+    // Fuera del tianguis avisa que la lista no muestra precios
+    const db2 = firestoreFalso({
+        locales: LOCALES,
+        items: { f: { name: 'a15', category: 'Fundas', type: '', quantity: 2, price: 0, colors: ['Rojo', 'Rojo'], fundaTypes: [], local: 'sta', comprada: null } },
+    });
+    assert.match(await precio.ejecutar({ id: 'f', precio: 20 }, db2), /no muestra precios/);
+});
+
+test('lista_precio y precio aparecen en la descripción y en el esquema', () => {
+    const agregar = herramienta('lista_agregar');
+    assert.equal(agregar.inputSchema.properties.precio.type, 'number');
+    assert.ok(!agregar.inputSchema.required.includes('precio'));
+    assert.match(agregar.description, /precio/);
+    assert.deepEqual(herramienta('lista_precio').inputSchema.required, ['id', 'precio']);
+    assert.match(H.INSTRUCCIONES_LISTA, /lista_precio/);
+});

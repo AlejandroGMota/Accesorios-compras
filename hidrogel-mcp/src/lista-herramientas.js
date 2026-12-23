@@ -7,7 +7,7 @@ import {
     parsearAliases, modeloCanonico, aplicarPrecios, armarProducto, buscarRepetido, sumarRenglones,
     cambiosReemplazo, planCompraParcial, datosRegistro, specRegistro, tipoDeRegistro, textoLista,
     detalleRenglon, textoPiezas, expandirPiezas, contarPiezas, validarItemNuevo, validarCambioItem,
-    validarRegistro, nuevoId, claveLocal, marcaEfectiva,
+    validarRegistro, nuevoId, claveLocal, marcaEfectiva, leerPrecio, PRECIO_MAXIMO,
 } from './lista.js';
 
 const ITEMS   = 'items';
@@ -147,8 +147,11 @@ export const HERRAMIENTAS_LISTA = [
             '(la cantidad sale de ahí: 3 negras + 2 transparentes = 5); la marca se deduce del nombre si no la dicen. ' +
             'En Micas el tipo es obligatorio; en un local que no es el Tianguis, la 9D y la 9H se anotan en piezas y se ' +
             'guardan en cajas de 10, como en la app. Si el mismo modelo ya está pendiente en ese local (misma categoría, ' +
-            'tipo y, en Fundas, marca), SUMA a ese renglón en vez de duplicarlo. El precio es el de proveedor (micas e ' +
-            'hidrogel) o 0, como en la lista de un local.',
+            'tipo y, en Fundas, marca), SUMA a ese renglón en vez de duplicarlo. Si dicen el precio («a $25 cada una»), ' +
+            'pásalo en precio: es por unidad, en MXN (por funda; en micas 9D y 9H, por caja, como en la app). Sin precio, ' +
+            'un renglón nuevo lleva el de proveedor (micas e hidrogel) o 0, y al sumar a uno que ya estaba se queda el ' +
+            'precio que tenía. Un solo precio por renglón, aunque las fundas sean de varios colores o tipos. Los ' +
+            'subtotales de lista_ver solo salen en el Tianguis.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -160,6 +163,7 @@ export const HERRAMIENTAS_LISTA = [
                 tipos:     piezasEsquema(TIPOS_FUNDA, 'Solo Fundas: tipos de funda'),
                 cantidad:  { type: 'integer', minimum: 1, description: 'Todas menos Fundas' },
                 marca:     { type: 'string', enum: MARCAS, description: 'Solo Fundas, si la dicen o si la deducida del nombre no es (p. ej. una OPPO anotada «a58»)' },
+                precio:    { type: 'number', minimum: 0, maximum: PRECIO_MAXIMO, description: 'Opcional. Precio unitario en MXN, si lo dicen. Omítelo si no lo dicen.' },
             },
             required: ['local', 'categoria', 'nombre'],
             additionalProperties: false,
@@ -178,6 +182,8 @@ export const HERRAMIENTAS_LISTA = [
             if (repetido) {
                 // reemplazarRenglon(repetido, sumarRenglones(repetido, product))
                 const suma = sumarRenglones(repetido, product);
+                // Sin precio dicho se queda el que ya tenía el renglón (puesto a mano en la app o antes en el chat)
+                if (args.precio === undefined && typeof repetido.price === 'number') suma.price = repetido.price;
                 const { item, registro } = cambiosReemplazo(repetido, suma);
                 const reg = await buscarRegistro(db, repetido);
                 // Como en la app: el registro encontrado por nombre queda ligado al renglón
@@ -211,6 +217,50 @@ export const HERRAMIENTAS_LISTA = [
             const marca = product.category === 'Fundas' ? ` (${marcaEfectiva(product) || 'sin marca'})` : '';
             return `Anotado en ${nombreDe(l)}: ${product.category} · «${product.name}»${marca} · ` +
                 `${detalleRenglon(product, conPrecio)}. [id ${itemId}]${aviso}`;
+        },
+    },
+    {
+        name: 'lista_precio',
+        description:
+            'Cambia el precio unitario (MXN) de un renglón pendiente de la lista de accesorios, por su id (de lista_ver o ' +
+            'lista_agregar). Úsala cuando digan «la x5c va a $25», «cámbiale el precio a…». No cambia cantidades, piezas ni ' +
+            'colores, y no toca renglones ya palomeados.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                id:     { type: 'string', description: 'El [id] del renglón' },
+                precio: { type: 'number', minimum: 0, maximum: PRECIO_MAXIMO, description: 'Precio unitario en MXN' },
+            },
+            required: ['id', 'precio'],
+            additionalProperties: false,
+        },
+        async ejecutar({ id, precio }, db) {
+            const price = leerPrecio(precio);
+            if (price === undefined) throw new Error('Falta el precio.');
+            const datos = await db.leer(ITEMS, id);
+            if (!datos) throw new Error(`No existe el renglón ${id}. Búscalo con lista_ver.`);
+            const product = { id, ...datos };
+            if (product.comprada) throw new Error(`«${product.name}» ya está palomeado; su precio ya no se cambia desde el chat.`);
+            const antes = product.price ?? 0;
+            if (antes === price) return `«${product.name}» ya tenía $${price}. [id ${id}]`;
+
+            const cambioItem = { price };
+            const escrituras = [];
+            const reg = await buscarRegistro(db, product);
+            if (reg) {
+                // El registro pendiente lleva el mismo precio que el renglón (cambiosReemplazo)
+                const cambio = { precio: price };
+                validarRegistro(cambio);
+                escrituras.push(actualizar(reg.col, reg.id, cambio));
+                if (reg.encontradoPorNombre) cambioItem.analyticsId = reg.id;
+            }
+            validarCambioItem(cambioItem);
+            escrituras.unshift(actualizar(ITEMS, id, cambioItem));
+            await db.confirmar(escrituras);
+            const conPrecio = product.local === LOCAL_CON_PRECIOS;
+            const aviso = conPrecio ? '' : ' (En este local la lista no muestra precios ni subtotales.)';
+            return `Precio de «${product.name}»: $${antes} → $${price} por unidad; ` +
+                `${product.quantity} × $${price} = $${Math.round(product.quantity * price * 100) / 100}. [id ${id}]${aviso}`;
         },
     },
     {
@@ -351,6 +401,7 @@ export const HERRAMIENTAS_LISTA = [
 
 export const INSTRUCCIONES_LISTA =
     'Para la lista de accesorios de los locales (sobre todo Fundas): lista_ver para saber qué falta, ' +
-    'lista_agregar para anotar (un modelo por llamada; si ya estaba pendiente, suma) y lista_comprado para palomear ' +
+    'lista_agregar para anotar (un modelo por llamada; si ya estaba pendiente, suma; si dicen el precio por pieza, ' +
+    'pásalo en precio), lista_precio para cambiar el precio de un renglón y lista_comprado para palomear ' +
     'o registrar una compra parcial. Si no sabes de qué local hablan, pregunta o usa lista_locales. ' +
     'Desde el chat no se borra nada de la lista.';

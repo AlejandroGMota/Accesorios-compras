@@ -223,8 +223,18 @@ const texto = v => (typeof v === 'string' ? v.trim() : '');
 
 // Lo que pide lista_agregar → el `product` que arma la app al tocar «Agregar».
 // Lanza un Error con un mensaje para el chat si algo no cuadra.
-export function armarProducto({ local, categoria, nombre, tipo, colores, tipos, cantidad, marca }, { precios = PRECIOS_BASE } = {}) {
+// Precio que se dice en el chat: unitario, en MXN, con centavos como mucho
+export const PRECIO_MAXIMO = 100000;
+export function leerPrecio(precio) {
+    if (precio === undefined || precio === null) return undefined;
+    if (typeof precio !== 'number' || !Number.isFinite(precio) || precio < 0 || precio > PRECIO_MAXIMO)
+        throw new Error(`El precio tiene que ser un número de 0 a ${PRECIO_MAXIMO} (MXN, por unidad).`);
+    return Math.round(precio * 100) / 100;
+}
+
+export function armarProducto({ local, categoria, nombre, tipo, colores, tipos, cantidad, marca, precio }, { precios = PRECIOS_BASE } = {}) {
     const name = texto(nombre);
+    const precioDicho = leerPrecio(precio);
     if (!name) throw new Error('Falta el nombre (el modelo, p. ej. «a54» o «iPhone 15»).');
     if (!CATEGORIAS.includes(categoria)) throw new Error(`Categoría desconocida «${categoria}». Usa una de: ${CATEGORIAS.join(', ')}.`);
 
@@ -269,7 +279,7 @@ export function armarProducto({ local, categoria, nombre, tipo, colores, tipos, 
 
     return {
         name,
-        price:      precioPorDefecto(categoria, type, precios),
+        price:      precioDicho ?? precioPorDefecto(categoria, type, precios),
         quantity,
         category:   categoria,
         type,
