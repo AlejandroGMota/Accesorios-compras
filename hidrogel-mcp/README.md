@@ -22,10 +22,11 @@ Chat de Claude ──(MCP)──▶ hidrogel.alejandrogmota.com ──▶ nginx 
 | `registrar_compra` | Guarda una compra de Blue Ray o Tablet 13" (no son de KASR) en `hidrogel_compras` |
 | `lista_locales` | Los locales activos de la lista de accesorios, con su id (colección `locales`) |
 | `lista_ver` | Lo pendiente (sin palomear) de un local o de todos, por categoría y con piezas; Fundas agrupadas por marca como en la app y, en el Tianguis, con subtotales. Cada renglón trae su id |
-| `lista_agregar` | Anota un renglón como «Agregar» en la app: `items` y su registro pendiente en `micas_compras`, `fundas_compras` o `compras`, en un solo lote. En Fundas recibe colores y tipos con sus piezas y deduce la marca; si el mismo modelo ya está pendiente en ese local, suma a ese renglón |
+| `lista_agregar` | Anota un renglón como «Agregar» en la app: `items` y su registro pendiente en `micas_compras`, `fundas_compras` o `compras`, en un solo lote. En Fundas recibe colores y tipos con sus piezas y deduce la marca; si el mismo modelo ya está pendiente en ese local, suma a ese renglón. `precio` opcional (MXN por unidad): sin él, un renglón nuevo lleva el de proveedor o 0 y al sumar se queda el precio que tenía |
+| `lista_precio` | Cambia el precio unitario de un renglón pendiente por su id, en el renglón y en su registro pendiente. No toca renglones palomeados |
 | `lista_comprado` | Palomea un renglón (✓) o registra una compra parcial («compré menos»): por número, o en Fundas por piezas de cada color y tipo. Lo que falta sigue pendiente |
 
-Las `lista_*` no borran nada (ni renglones ni historial) y no tocan precios de proveedor ni locales.
+Las `lista_*` no borran nada (ni renglones ni historial) y no tocan precios de proveedor (`config/precios`) ni locales; el precio de un renglón sí, con `precio` o `lista_precio`.
 
 ### Lista de accesorios
 
